@@ -19,8 +19,8 @@ from openai import OpenAI
 
 from pce.explain import Explanation, Reply
 
-DEFAULT_MODEL = "gpt-6.2-sol"
-COMPARISON_MODEL = "gpt-6-luna"
+DEFAULT_MODEL = "gpt-6-luna"
+COMPARISON_MODEL = "gpt-6.2-sol"
 PRICES_USD_PER_MILLION = {
     "gpt-6.2-sol": (Decimal("2.00"), Decimal("10.00")),
     "gpt-6-luna": (Decimal("0.10"), Decimal("0.50")),
