@@ -244,7 +244,8 @@ def test_explain_command_writes_the_answer_and_a_log_without_the_key(source_fold
     fake_key = "sk-fake-test-key-123"
     monkeypatch.setenv("OPENAI_API_KEY", fake_key)
     monkeypatch.delenv("LLM_MODEL", raising=False)
-    monkeypatch.setattr(llm, "ask_openai", fake_model(good_answer()))
+    ask = fake_model(good_answer())
+    monkeypatch.setattr(llm, "ask_openai", ask)
     exports, company = source_folders
     out, log = tmp_path / "explain", tmp_path / "logs" / "runs.jsonl"
     code = main(["explain", "--exports", str(exports), "--company", str(company), "--product", "200001",
@@ -252,11 +253,14 @@ def test_explain_command_writes_the_answer_and_a_log_without_the_key(source_fold
     assert code == 0
     printed = capsys.readouterr().out
     assert "Answer by gpt-6-luna" in printed and "Resin prices" in printed
+    assert ask.calls[0]["api_key"] == fake_key
 
     saved = json.loads((out / "200001.json").read_text(encoding="utf-8"))
     assert saved["ai_used"] and saved["evidence"]["E2"]["source"]["row"] == 6
     [entry] = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert (entry["model_asked"], entry["input_tokens"], entry["cost_usd"]) == ("gpt-6-luna", 1200, "0.000270")
+    assert entry["input"] == ask.calls[0]["input"] and "Resin price up" in entry["input"]
+    assert entry["output"] == json.dumps(good_answer())
     for text in (log.read_text(encoding="utf-8"), (out / "200001.json").read_text(encoding="utf-8"), printed):
         assert fake_key not in text
 

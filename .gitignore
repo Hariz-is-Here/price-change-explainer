@@ -10,6 +10,12 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
+# Node and Nuxt (not used here, listed because the course asks every repo to have them)
+node_modules/
+.nuxt/
+.output/
+.data/
+
 # Build output (PyInstaller and Inno Setup)
 build/
 dist/
@@ -17,9 +23,6 @@ dist/
 
 # Clean tables made from the company data (python -m pce clean). Never committed.
 out/
-
-# Run logs come from company data. Only logs/README.md is committed.
-logs/*.jsonl
 
 # Databases and backups
 *.sqlite

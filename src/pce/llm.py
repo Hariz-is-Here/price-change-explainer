@@ -122,8 +122,10 @@ def cost_usd(model: str, input_tokens: int, output_tokens: int) -> Decimal | Non
 
 
 def log_run(path: Path, result: Explanation, model_asked: str | None) -> dict:
-    """Adds one line to the run log (JSON Lines). It holds no key and no supplier text, only
-    numbers, model names, evidence IDs and the checker's findings."""
+    """Adds one line to the run log (JSON Lines): the short facts first (product, models, tokens, cost,
+    seconds, the checker's findings), then input, the facts sent for this product, and output, the raw
+    answer that came back. The instructions are not repeated, prompt_version names the file in
+    prompts/. The key is never in it."""
     reply = result.reply
     cost = cost_usd(reply.model, reply.input_tokens, reply.output_tokens) if reply else None
     entry = {
@@ -141,6 +143,8 @@ def log_run(path: Path, result: Explanation, model_asked: str | None) -> dict:
         "themes": len(result.answer.themes),
         "remark_flags": [f"{f.evidence_id} {f.problem}" for f in result.answer.remark_flags],
         "checker_problems": result.problems,
+        "input": result.input_text,
+        "output": result.raw_answer,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as log:
