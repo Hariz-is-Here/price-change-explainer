@@ -40,6 +40,36 @@ Start the app. It opens in your browser at http://127.0.0.1:8765 (or another fre
 .\.venv\Scripts\python.exe -m pce
 ```
 
+The first time, the pop-up asks for the key and the two folders. Point it at `..\Capstone1\exports` and `..\Capstone1\company_files`, or press **Use sample data**. Save and start stays off until Test key passes.
+
+## Settings
+
+There is one loader, `src/pce/settings.py`. For each setting it reads the environment variable first, then `settings.json`. The names are the ones in `.env.example`. When you run from source, `python -m pce` first copies `.env` into the environment, so `.env` wins over anything the pop-up saves. The pop-up says so next to a field that comes from `.env`.
+
+The app keeps what it makes in `%APPDATA%\PriceChangeExplainer\`: `settings.json`, the saved answers in `answers\` and the run log in `logs\runs.jsonl`. Set `PCE_DATA_DIR` to use another folder, for example to try the first-run pop-up again without touching your real settings (it stays set until you close that PowerShell window):
+
+```powershell
+$env:PCE_DATA_DIR = "$env:TEMP\pce-try"; .\.venv\Scripts\python.exe -m pce
+```
+
+Only the app's own page can change settings. Every request must name `127.0.0.1` or `localhost` as its host, and every button press (a POST) must come from `127.0.0.1` with a token the app puts in its pages when it starts. The key is never sent back to the browser, only its last 4 characters.
+
+## The sample data
+
+`sample_data\` holds products 200001, 200002 and 200004, cut from the legacy files by a script. It has the same layout as the real folders, so the same code reads it. To use it from source, set `USE_SAMPLE_DATA=true` in `.env` or press Use sample data in the pop-up. For the command line, give the folders:
+
+```powershell
+.\.venv\Scripts\python.exe -m pce compare --exports sample_data\exports --company sample_data\company_files
+```
+
+To cut it again (for example after the legacy files change):
+
+```powershell
+.\.venv\Scripts\python.exe sample_data\make_sample.py --exports "..\Capstone1\exports" --company "..\Capstone1\company_files"
+```
+
+The script keeps only the rows and files those 3 products use, and lowers the counts SAP prints so the readers' checks still pass. It refuses any product in `eval/holdout.txt`. The SAP files keep their bytes exactly (see `.gitattributes`). After cutting, `pce clean` on the sample should say `49 of 49 match SAP` with 0 errors.
+
 ## Clean the data
 
 The clean step reads every SAP export and company file, checks them and writes clean tables to `out\clean\`: one CSV per table, plus `data_quality.csv` (everything odd it found, with file, sheet and row) and `files_read.csv` (every file and how its lines were counted). The source folders are only read, never changed. `out\` is in `.gitignore` because it holds company data.
@@ -48,7 +78,7 @@ The clean step reads every SAP export and company file, checks them and writes c
 .\.venv\Scripts\python.exe -m pce clean --exports "..\Capstone1\exports" --company "..\Capstone1\company_files"
 ```
 
-The folders can also come from the `EXPORTS_DIR` and `COMPANY_FILES_DIR` environment variables.
+The folders can also come from the `EXPORTS_DIR` and `COMPANY_FILES_DIR` settings (`.env`, or the `settings.json` the app saves).
 
 On the real data the summary should say `214 of 214 match SAP`. That line means every SAP unit cost was worked out again from the files, so the readers understood the files the same way SAP did. If it drops, look at `unit_cost_check.csv` and `data_quality.csv`. The command returns 1 when there are errors, so a script can notice.
 
@@ -66,7 +96,9 @@ It also writes `out\compare\`: one JSON file per product, plus `products.csv`, `
 
 ## Explain with the AI
 
-Put your OpenAI key in `.env` on the `OPENAI_API_KEY=` line. `python -m pce` reads `.env` from the folder you run it in. Keep the key there and nowhere else.
+Put your OpenAI key in `.env` on the `OPENAI_API_KEY=` line, or save it in the app's pop-up. `python -m pce` reads `.env` from the folder you run it in. Keep the key there and nowhere else.
+
+In the app, the product page has an **Explain with AI** button. It does the same as the command below for one product and saves the answer in `%APPDATA%\PriceChangeExplainer\answers\`. A saved answer is only shown while the files still give the same facts. If the key is rejected, the app opens the pop-up again.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pce explain --exports "..\Capstone1\exports" --company "..\Capstone1\company_files" --product 200001
@@ -87,7 +119,7 @@ About 12,000 to 16,000 tokens go in per product. At the prices on 7 Dec 2026 tha
 
 ## Tests
 
-The tests never call the AI service, so they cost nothing. `tests/conftest.py` removes `OPENAI_API_KEY` and makes any real call fail the test, and the AI tests use a fake model instead. The tests also never read the company's files. `tests/make_files.py` builds small made-up files in the same layouts.
+The tests never call the AI service, so they cost nothing. `tests/conftest.py` removes `OPENAI_API_KEY` and makes any real call or key test fail the test, and the AI tests use a fake model instead. It also clears every setting from the environment and points the data folder at a temporary one, so the tests never read or change your real settings. The tests never read the company's files either. `tests/make_files.py` builds small made-up files in the same layouts. `tests/test_web.py` covers the pages, the pop-up and its guards.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
@@ -133,7 +165,9 @@ The installer is never committed. It goes on the GitHub Release page.
 | --- | --- |
 | The version number | `src/pce/__init__.py` (also `installer/setup.iss`) |
 | How the app starts, the port | `src/pce/launcher.py` |
-| The web pages | `src/pce/web/` |
+| The pages, the pop-up's endpoints, the local-only guard and security headers | `src/pce/web/app.py` |
+| What the pages show | `src/pce/web/templates/` |
+| How the pages look, the pop-up's buttons | `src/pce/web/static/style.css` and `app.js` |
 | The installer | `installer/pce.spec` and `installer/setup.iss` |
 | Products kept unseen for evaluation | `eval/holdout.txt` |
 | Reading the SAP downloads | `src/pce/readers/sap_reports.py` and `se16.py` |
@@ -149,5 +183,6 @@ The installer is never committed. It goes on the GitHub Release page.
 | What the AI gets, the answer shape, the checker, the answer without AI | `src/pce/explain.py` |
 | The prompt | `prompts/explain_v2.md` (a new version is a new file, plus `PROMPT_VERSION` in `explain.py`; old versions stay so the run log still makes sense) |
 | The call to OpenAI, the models, their prices, the run log | `src/pce/llm.py` |
-| Reading `.env` | `src/pce/settings.py` |
+| Settings: `.env`, `settings.json`, the folder checks, the key mask | `src/pce/settings.py` |
+| The sample data | `sample_data/make_sample.py` (the 3 products are at the top) |
 | Made-up files for the tests | `tests/make_files.py` |

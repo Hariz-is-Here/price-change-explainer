@@ -40,8 +40,8 @@ EXPORT_FILES = {
     "SAP materials": "SE16_MARA.txt",
     "SAP exchange rates": "SE16_TCURR.txt",
 }
-_OLD_BOM = re.compile(r"^OldBOM_.*\.xlsx$", re.IGNORECASE)
-_PRICE_LIST = re.compile(r"^PriceList_.*\.xlsx$", re.IGNORECASE)
+OLD_BOM_FILE = re.compile(r"^OldBOM_.*\.xlsx$", re.IGNORECASE)
+PRICE_LIST_FILE = re.compile(r"^PriceList_.*\.xlsx$", re.IGNORECASE)
 _SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 
 
@@ -107,7 +107,7 @@ def _issue_order(issue: Issue) -> tuple:
             source.file if source else "", source.row if source else 0)
 
 
-def _find(folder: Path, name: str) -> Path | None:
+def find_file(folder: Path, name: str) -> Path | None:
     if not folder.is_dir():
         return None
     for path in folder.iterdir():
@@ -135,7 +135,7 @@ def _load_exports(data: CleanData) -> None:
     if not data.exports_dir.is_dir():
         data.issues.append(Issue("error", "folder_missing", f"export folder not found: {data.exports_dir}"))
     for kind, name in EXPORT_FILES.items():
-        path = _find(data.exports_dir, name)
+        path = find_file(data.exports_dir, name)
         if path is None:
             data.files.append(FileRead(name, kind, "missing"))
             data.issues.append(Issue("error", "file_missing", f"{name} not found in the export folder"))
@@ -166,7 +166,7 @@ def _load_company_files(data: CleanData) -> None:
     for path in sorted(data.company_dir.rglob("*")):
         if not path.is_file() or is_excel_temp_file(path) or path.name.startswith("."):
             continue
-        if _OLD_BOM.match(path.name):
+        if OLD_BOM_FILE.match(path.name):
             bom = _read_safely(data, path, "old BOM", read_old_bom)
             if bom is None:
                 continue
@@ -177,7 +177,7 @@ def _load_company_files(data: CleanData) -> None:
                                          f"two old BOM files for product {bom.product}; {path.name} is not used"))
             else:
                 data.old_boms[bom.product] = bom
-        elif _PRICE_LIST.match(path.name):
+        elif PRICE_LIST_FILE.match(path.name):
             prices = _read_safely(data, path, "price list", read_price_list)
             if prices is None:
                 continue

@@ -4,3 +4,5 @@
 *.bat text eol=crlf
 # Spreadsheets are binary: never touch their bytes.
 *.xlsx binary
+# The sample export files are copies of SAP output: keep their bytes exactly as cut.
+sample_data/exports/* -text

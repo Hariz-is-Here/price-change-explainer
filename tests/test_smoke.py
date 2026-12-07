@@ -1,4 +1,4 @@
-"""Phase 0 smoke tests: the page answers and the launcher picks a free port."""
+"""Smoke tests: the app answers and the launcher picks a free port."""
 
 import socket
 
@@ -8,7 +8,7 @@ from pce import __version__
 from pce.launcher import HOST, find_free_port
 from pce.web.app import app
 
-client = TestClient(app)
+client = TestClient(app, base_url=f"http://{HOST}:8765")
 
 
 def test_home_page_loads():

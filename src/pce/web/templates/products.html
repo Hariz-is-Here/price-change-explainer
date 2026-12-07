@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Products</h1>
+<p>Material cost in last year's product BOM against this year's SAP costing. Choose a product to see which items
+  changed, by how much, and the reason each supplier gave.</p>
+{% if sample %}
+<p class="alert">You are trying the built-in sample ({{ sample_products|join(", ") }}). A good first question:
+  <a href="/product/{{ sample_products[0] }}">why did the price of {{ sample_products[0] }} go up?</a></p>
+{% endif %}
+
+{% if rows %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Product</th>
+      <th scope="col">Description</th>
+      <th scope="col" class="num">Last year (MYR)</th>
+      <th scope="col" class="num">This year (MYR)</th>
+      <th scope="col" class="num">Change (MYR)</th>
+      <th scope="col" class="num">Change</th>
+      <th scope="col">AI answer</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c, state in rows %}
+    <tr>
+      <td><a href="/product/{{ c.product }}">{{ c.product }}</a></td>
+      <td>{{ c.description }}</td>
+      <td class="num">{{ c.old_total }}</td>
+      <td class="num">{{ c.new_total }}</td>
+      <td class="num {{ 'up' if c.change > 0 else 'down' if c.change < 0 else '' }}">{{ c.change|signed }}</td>
+      <td class="num">{{ c.change_pct|signed('%') }}</td>
+      <td>{{ state }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="alert bad">No product could be compared. The <a href="/data-quality">data quality</a> page says what is missing.</p>
+{% endif %}
+
+{% if skipped %}
+<p class="alert bad">Could not compare {{ skipped|join(", ") }} (no old BOM, not in SAP, or a total is missing).
+  See <a href="/data-quality">data quality</a>.</p>
+{% endif %}
+
+<p class="hint">Read from {{ exports }} and {{ company }}.
+  Data quality: {{ counts.error or 0 }} errors, {{ counts.warning or 0 }} warnings, {{ counts.info or 0 }} notes.</p>
+<p><button type="button" id="reload">Read the files again</button> <span class="status" id="reload-status" role="status"></span></p>
+{% endblock %}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="pce-token" content="{{ token }}">
+  <title>{% block title %}Price change explainer{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="top">
+    <a class="brand" href="/">Price change explainer</a>
+    <nav aria-label="Main">
+      {% block nav %}
+      <a href="/">Products</a>
+      <a href="/data-quality">Data quality</a>
+      <a href="/settings">Settings</a>
+      {% endblock %}
+    </nav>
+  </header>
+  <main id="main">
+    {% block main %}{% endblock %}
+  </main>
+  <footer>Version {{ version }}. Runs on this computer only and only reads your files.</footer>
+</body>
+</html>

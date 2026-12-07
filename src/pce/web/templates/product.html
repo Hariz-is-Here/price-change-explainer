@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}{{ c.product }} {{ c.description }}{% endblock %}
+
+{% macro updown(value) %}{{ 'up' if value > 0 else 'down' if value < 0 else '' }}{% endmacro %}
+
+{% macro evidence(e, show_item=False) %}
+<li class="evidence">
+  <div class="line">
+    <span class="id">{{ e.id }}</span>
+    {% if show_item %}<span>item {{ e.material }}</span>{% endif %}
+    <span>{{ e.effective|day }}</span>
+    <span>{{ e.supplier_as_written }}</span>
+    <span>{{ e.kind }}</span>
+    <span class="num">
+      {%- if e.price is none %}no price yet
+      {%- elif e.previous_price is none %}{{ e.price }} {{ e.currency }}
+      {%- else %}{{ e.previous_price }} &rarr; {{ e.price }} {{ e.currency }}{% endif %}
+      {%- if e.change_pct is not none %} ({{ e.change_pct|signed('%') }}){% endif -%}
+    </span>
+  </div>
+  <div class="line">
+    {% if e.remark %}<q class="remark">{{ e.remark }}</q>{% else %}<span class="blank">blank remark, no reason recorded</span>{% endif %}
+    {% if e.no_reply_yet %}<span class="tag">no reply from the supplier yet</span>{% endif %}
+    {% if e.uncertain %}<span class="tag">ends with a question mark</span>{% endif %}
+  </div>
+  {% if e.id in flags %}
+  <p class="flag">The AI flagged this remark: {{ flags[e.id].problem }}. {{ flags[e.id].note }}</p>
+  {% endif %}
+  <p class="source">{{ e.source }}</p>
+  {% if e.sap_note %}<p class="source">SAP: {{ e.sap_note }}</p>{% endif %}
+</li>
+{% endmacro %}
+
+{% block main %}
+<p><a href="/">&larr; All products</a></p>
+<h1>{{ c.product }} {{ c.description }}</h1>
+
+<div class="totals">
+  <div><span class="label">Last year</span><span class="big">{{ c.old_total }} MYR</span>
+    <span class="hint">old product BOM, {{ c.old_date|day }}</span></div>
+  <div><span class="label">This year</span><span class="big">{{ c.new_total }} MYR</span>
+    <span class="hint">SAP costing, {{ c.new_date|day }}</span></div>
+  <div><span class="label">Change</span><span class="big {{ updown(c.change) }}">{{ c.change|signed }} MYR</span>
+    <span class="hint">{{ c.change_pct|signed('%') }}</span></div>
+</div>
+
+<table class="causes">
+  <caption>Where the change comes from, in MYR</caption>
+  <thead><tr>{% for part, label, _ in PARTS %}{% if c.total(part) or part in ALWAYS_SHOWN %}<th scope="col" class="num">{{ label }}</th>{% endif %}{% endfor %}</tr></thead>
+  <tbody><tr>{% for part, label, _ in PARTS %}{% if c.total(part) or part in ALWAYS_SHOWN %}<td class="num">{{ c.total(part)|signed }}</td>{% endif %}{% endfor %}</tr></tbody>
+</table>
+{% if c.new_product_cost is not none %}
+<p class="hint">With last year's labour ({{ c.labour_rate|rate }}) and overhead ({{ c.overhead_rate|rate }}) rates,
+  the product cost goes from {{ c.old_product_cost }} to about {{ c.new_product_cost }} MYR.</p>
+{% endif %}
+
+<section class="answer" aria-labelledby="answer-title">
+  <h2 id="answer-title">Why it changed</h2>
+  {% if answer %}
+  <p class="hint">Answer by {{ saved.model }} on {{ saved.asked_at }}, checked against the files{% if saved.cost_usd %}, cost {{ saved.cost_usd }} USD{% endif %}.
+    <button type="button" id="explain" data-product="{{ c.product }}">Ask again</button></p>
+  <p>{{ answer.summary }}</p>
+  {% if answer.themes %}
+  <h3>Reasons the suppliers gave</h3>
+  {% for theme in answer.themes %}
+  <div class="theme">
+    <h4>{{ theme.title }}</h4>
+    <p>{{ theme.explanation }}</p>
+    {% if theme.evidence_ids %}<ul class="evidence-list">{% for i in theme.evidence_ids if i in rows %}{{ evidence(rows[i], True) }}{% endfor %}</ul>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% if saved.checker_problems %}
+  <details>
+    <summary>The checker removed or replaced {{ saved.checker_problems|length }} things in the AI's answer</summary>
+    <ul>{% for problem in saved.checker_problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% else %}
+  {% if stale %}
+  <p class="alert">The files changed since the last answer ({{ stale.asked_at }}), so it is not shown. Ask again.</p>
+  {% endif %}
+  <p>No AI answer yet. The numbers and the suppliers' own remarks below are complete without it. The AI groups
+    the reasons and writes a short summary, in about a minute for about 0.005 USD.</p>
+  <p><button type="button" id="explain" class="primary" data-product="{{ c.product }}">Explain with AI</button></p>
+  {% endif %}
+  <p class="status" id="explain-status" role="status"></p>
+</section>
+
+<h2>Items that changed</h2>
+{% for item in changed %}
+<div class="item">
+  <h3>{{ item.material }} {{ item.description }}
+    <span class="{{ updown(item.change) }}">{{ item.change|signed }} MYR</span>
+    {% if item.share_of_change is not none %}<span class="hint">{{ item.share_of_change|signed('%') }} of the change</span>{% endif %}
+  </h3>
+  <p class="hint">{{ item.old_value }} &rarr; {{ item.new_value }} MYR, {{ item.status }}.
+    {% for part, label, _ in PARTS[:-1] %}{% if item[part] %}{{ label|capitalize }} {{ item[part]|signed }}. {% endif %}{% endfor %}</p>
+  {% if item.material in words %}<p>{{ words[item.material] }}</p>{% endif %}
+  {% for s in item.suppliers %}
+  {% set r = reasons.get((item.material, s.vendor)) %}
+  <h4>{{ s.vendor_name }}
+    {% if s.old and s.new %}<span class="hint">{{ s.old.price }} {{ s.old.currency }} &rarr; {{ s.new.price }} {{ s.new.currency }}</span>{% endif %}
+    <span class="tag">{{ r.status if r else s.reason_status }}</span>
+  </h4>
+  {% if r and r.status != r.compare_status %}
+  <p class="flag">The AI flagged the remark, so this no longer counts as {{ r.compare_status }}.</p>
+  {% endif %}
+  {% if s.evidence %}<ul class="evidence-list">{% for e in s.evidence %}{{ evidence(e) }}{% endfor %}</ul>{% endif %}
+  {% endfor %}
+  {% for note in item.notes %}<p class="hint">Note: {{ note }}</p>{% endfor %}
+  <p class="source">Last year: {{ item.old_source or "not in last year's BOM" }}. This year: {{ item.new_source or "not in SAP's costing" }}.</p>
+</div>
+{% else %}
+<p>No item changed.</p>
+{% endfor %}
+
+{% if same %}
+<details>
+  <summary>{{ same|length }} items did not change</summary>
+  <ul>{% for item in same %}<li>{{ item.material }} {{ item.description }}, {{ item.new_value }} MYR</li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+{% if c.rates %}
+<h2>Exchange rates</h2>
+<table>
+  <thead><tr><th scope="col">Currency</th><th scope="col" class="num">Last year</th><th scope="col" class="num">This year</th><th scope="col">From</th></tr></thead>
+  <tbody>
+    {% for rate in c.rates %}
+    <tr><td>{{ rate.currency }}</td><td class="num">{{ rate.old_rate if rate.old_rate is not none else "" }}</td>
+      <td class="num">{{ rate.new_rate if rate.new_rate is not none else "" }}</td>
+      <td class="source">{{ rate.old_source or "" }}{% if rate.new_source %}; {{ rate.new_source }}{% endif %}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>Next year</h2>
+{% if answer %}<p>{{ answer.outlook.explanation }}</p>{% endif %}
+{% if upcoming %}
+<p class="hint">If the confirmed quotes apply, material cost changes by {{ c.upcoming_effect|signed }} MYR at today's
+  exchange rates.{% if c.quotes_waiting %} {{ c.quotes_waiting }} of the quotes have no reply from the supplier yet.{% endif %}</p>
+<ul class="evidence-list">{% for e in upcoming %}{{ evidence(e, True) }}{% endfor %}</ul>
+{% else %}
+<p>There are no quotes dated after this year's costing.</p>
+{% endif %}
+
+{% if other_flags %}
+<h2>Other remarks the AI flagged</h2>
+<ul class="evidence-list">{% for e in other_flags %}{{ evidence(e, True) }}{% endfor %}</ul>
+{% endif %}
+{% endblock %}

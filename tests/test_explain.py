@@ -37,8 +37,9 @@ def fake_model(answer):
     """A stand-in for the AI service. It records what it was asked and returns the given answer."""
     calls = []
 
-    def ask(model, instructions, user_input, schema):
-        calls.append({"model": model, "instructions": instructions, "input": user_input, "schema": schema})
+    def ask(model, instructions, user_input, schema, api_key=None):
+        calls.append({"model": model, "instructions": instructions, "input": user_input, "schema": schema,
+                      "api_key": api_key})
         text = answer if answer is None or isinstance(answer, str) else json.dumps(answer)
         return Reply(text, model, input_tokens=1200, output_tokens=300, seconds=1.5)
 
