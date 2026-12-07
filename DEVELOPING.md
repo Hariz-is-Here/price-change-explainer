@@ -28,7 +28,7 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-Copy the settings template and fill in your own values. Never share or commit `.env`.
+Copy the settings template and fill in your own values. Never share or commit `.env`. A line you leave empty can be set in the app's pop-up instead, but a line you fill in always wins over the pop-up, so don't leave a made-up folder in it.
 
 ```powershell
 Copy-Item .env.example .env
@@ -52,7 +52,7 @@ The app keeps what it makes in `%APPDATA%\PriceChangeExplainer\`: `settings.json
 $env:PCE_DATA_DIR = "$env:TEMP\pce-try"; .\.venv\Scripts\python.exe -m pce
 ```
 
-Only the app's own page can change settings. Every request must name `127.0.0.1` or `localhost` as its host, and every button press (a POST) must come from `127.0.0.1` with a token the app puts in its pages when it starts. The key is never sent back to the browser, only its last 4 characters.
+Only the app's own page can change settings. Every request must name `127.0.0.1` or `localhost` as its host, and every button press (a POST) must come from `127.0.0.1` with a token the app puts in its pages when it starts. The first-run pop-up saves through `/api/setup/save`, which refuses once setup is complete. After that, the Settings page saves through `/api/settings/save`, which refuses until setup is complete. Both write `settings.json` and nothing else, with the folders as full paths. The key is never sent back to the browser, only its last 4 characters.
 
 ## The sample data
 
@@ -113,7 +113,7 @@ What happens for each product:
 3. The checker keeps only what the facts back up. An ID has to exist and belong to that item, a 2027 quote can't be a reason for this year, a blank remark can't be a reason, and every number the AI writes has to be in the facts. A remark the AI flags as vague or as an instruction stops counting as a reason, so a supplier can drop from "reason given" to "no reason recorded" but never the other way.
 4. If there is no key, the service fails, the model refuses or the answer has the wrong shape, the answer comes from code alone and says why.
 
-The quote and the file, sheet and row next to each ID are looked up in the comparison, so they always come from the files and never from the AI. It writes `out\explain\<product>.json` (the checked answer, the raw answer and what the checker removed) and adds a line to `logs\runs.jsonl` with tokens and cost.
+The quote and the file, sheet and row next to each ID are looked up in the comparison, so they always come from the files and never from the AI. It writes `out\explain\<product>.json` (the checked answer, the raw answer and what the checker removed) and adds a line to `logs\runs.jsonl` with tokens, cost, time, the facts that were sent (`input`) and the raw answer (`output`). The run log is committed, because the cost estimate and the evaluation are checked against it. See `logs/README.md`.
 
 About 12,000 to 16,000 tokens go in per product. At the prices on 7 Dec 2026 that's about 0.005 USD per product on gpt-6-luna (the default) and about 0.01 USD on gpt-5.6-luna. The prices are in `src/pce/llm.py`.
 

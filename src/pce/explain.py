@@ -112,13 +112,15 @@ class Explanation:
     problems: list[str] = field(default_factory=list)
     raw_answer: str | None = None
     reply: Reply | None = None
+    input_text: str | None = None
 
 
 def explain(c: ProductComparison, model: str | None, ask: Ask | None) -> Explanation:
     """The checked AI answer, or the answer from code alone when ask is None or the AI fails."""
     if ask is None or not model:
         return fallback(c, "AI switched off")
-    reply = ask(model, load_prompt(), user_message(c), Answer.model_json_schema())
+    message = user_message(c)
+    reply = ask(model, load_prompt(), message, Answer.model_json_schema())
     if reply.text is None:
         result = fallback(c, reply.error or "no answer")
     else:
@@ -131,6 +133,7 @@ def explain(c: ProductComparison, model: str | None, ask: Ask | None) -> Explana
     result.model = reply.model
     result.raw_answer = reply.text
     result.reply = reply
+    result.input_text = message
     return result
 
 

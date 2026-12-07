@@ -8,7 +8,8 @@ It only runs on this computer (launcher.py listens on 127.0.0.1), and it has thr
 - The security headers stop the pages being framed and allow scripts and styles from the app only.
 
 The pages are Jinja2 templates with autoescape on, so supplier remarks always show as text, never as HTML.
-The setup endpoints can only write settings.json. The key is never sent back to the browser.
+The first-run save endpoint closes once setup is complete, and after that only the Settings page can save.
+Both can only write settings.json. The key is never sent back to the browser.
 """
 
 from __future__ import annotations
@@ -292,9 +293,25 @@ def choose_folder(start: str, kind: str) -> str:
     return str(Path(chosen)) if chosen else ""
 
 
+@app.post("/api/setup/save", dependencies=[Depends(local_post)])
+def save_first_run(form: SettingsForm):
+    """The first-run pop-up. It closes once setup is complete; after that, changes go through Settings."""
+    if settings.is_configured():
+        return JSONResponse({"ok": False, "message": "Setup is already done. Use the Settings page."}, 403)
+    return write_settings(form)
+
+
 @app.post("/api/settings/save", dependencies=[Depends(local_post)])
-def save_settings(form: SettingsForm):
-    """Checks everything again on the server, then writes settings.json and nothing else."""
+def save_from_settings(form: SettingsForm):
+    """The Settings page, once setup is complete. Before that, only the first-run pop-up can save."""
+    if not settings.is_configured():
+        return JSONResponse({"ok": False, "message": "Finish the first-run setup first."}, 403)
+    return write_settings(form)
+
+
+def write_settings(form: SettingsForm):
+    """Checks everything again on the server, then writes settings.json and nothing else. Folders are
+    saved as full paths, so they still work when the app is started from another folder."""
     problem = llm.check_key(key_to_test(form.key), form.model)
     if problem:
         return JSONResponse({"ok": False, "message": f"The key did not pass the test: {problem}."}, 400)
@@ -304,12 +321,16 @@ def save_settings(form: SettingsForm):
             if not ok:
                 return JSONResponse({"ok": False, "message": message}, 400)
     values = settings.read_file()
-    values.update(LLM_MODEL=form.model, EXPORTS_DIR=form.exports.strip(), COMPANY_FILES_DIR=form.company.strip(),
+    values.update(LLM_MODEL=form.model, EXPORTS_DIR=full_path(form.exports), COMPANY_FILES_DIR=full_path(form.company),
                   USE_SAMPLE_DATA="true" if form.use_sample else "")
     if form.key.strip():
         values["OPENAI_API_KEY"] = form.key.strip()
     settings.save(values)
     return {"ok": True, "message": "Saved."}
+
+
+def full_path(folder: str) -> str:
+    return str(Path(folder.strip()).resolve()) if folder.strip() else ""
 
 
 @app.post("/api/reload", dependencies=[Depends(local_post)])

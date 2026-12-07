@@ -80,7 +80,7 @@ function setupPage(root) {
   async function saveAll() {
     save.disabled = true;
     show(saveStatus, "Checking and saving...");
-    const result = await post("/api/settings/save", {
+    const result = await post(root.dataset.saveUrl, {
       key: key.value,
       model: model.value,
       exports: folders.exports.value,

@@ -1,13 +1,20 @@
 # Run logs
 
-`python -m pce explain` adds one line per product to `logs/runs.jsonl`. Each line is a small JSON record:
+`python -m pce explain` adds one line per product to `logs/runs.jsonl`. This file is committed: it is the evidence behind `submission/cost_estimate.md` and `submission/evaluation.md`. The installed app keeps its own log in `%APPDATA%\PriceChangeExplainer\logs\runs.jsonl` instead.
 
-- when it ran, which product, the prompt version
+Each line is one JSON record. The short fields come first:
+
+- when it ran, which product, the prompt version (the file in `prompts/`)
 - the model we asked for and the model that answered
 - whether the AI answer was used, or why the answer came from code alone (no key, error, refusal, wrong format)
 - input and output tokens, the cost in USD and how many seconds it took
 - the remarks the AI flagged (by evidence ID) and everything the checker removed or replaced
 
-There is no API key in it and no supplier text, only IDs and numbers. The `.jsonl` files stay on your computer and are never committed (see `.gitignore`), because they come from company data.
+Then the two long ones:
 
-The evaluation (`submission/evaluation.md`) and the cost estimate (`submission/cost_estimate.md`) use these logs for the token counts and costs.
+- `input`: the facts sent to the AI for that product, the numbers and every price list row with its ID and remark
+- `output`: the answer exactly as the AI sent it, before the checker
+
+There is never an API key in it. The data is the course's made-up company data, and the facts hold no file names and no personal details, only company names, prices and remarks.
+
+The first 17 lines (7 Dec 2026, dev products only) were written before `input` and `output` were added, so they only have the short fields.

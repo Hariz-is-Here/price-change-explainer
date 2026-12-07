@@ -4,7 +4,8 @@
 {% block main %}
 <div class="backdrop">
 <section class="dialog" id="setup" role="dialog" aria-labelledby="setup-title"
-         data-use-sample="{{ 'yes' if use_sample else '' }}">
+         data-use-sample="{{ 'yes' if use_sample else '' }}"
+         data-save-url="{{ '/api/setup/save' if first_run else '/api/settings/save' }}">
   <h1 id="setup-title">{{ "Before you start" if first_run else "Settings" }}</h1>
   {% if key_rejected %}
   <p class="alert bad">The AI service did not accept the saved key. It may have been revoked, or the account
