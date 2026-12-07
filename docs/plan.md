@@ -24,6 +24,13 @@ Counts are for the 8 products we build on, not the holdout ones.
 - Some remarks don't fit the number. Item 100009 has "supplier said cost up" on a row where the price went down. Code can't judge text like that, so the AI has to, and its answer gets checked against the rows.
 - Labour and overhead in the old BOMs are exactly 8% and 12% of material cost. The report uses the same rates for an estimated product cost this year, and says it's an estimate.
 
+## Found while building Phase 3
+
+- The AI provider is OpenAI, not Claude as first planned, because the key comes from an organisation's OpenAI account. The main model is gpt-6.2-sol and the one to compare against is gpt-6-luna, which is about 20 times cheaper. Prices were checked on OpenAI's pricing page on 7 Dec 2026.
+- The facts for one dev product are 38,000 to 52,000 characters, so roughly 12,000 to 16,000 tokens go in per answer.
+- The checker can catch IDs that don't exist or belong to another item, a 2027 quote used as a reason, a blank remark used as a reason, and numbers that aren't in the facts. It can't tell whether the AI's words really match the remark it cites. The evaluation checks that by hand.
+- Some dev remarks need reading, not code. A EUR supplier writes "usd stronger, price adjusted", one row says "No change ?", and 100009 has "supplier said cost up" on a price decrease. The prompt asks the AI to flag remarks like these.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.

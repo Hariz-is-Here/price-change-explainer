@@ -7,6 +7,7 @@ How to get the code running from source, run the tests and build the installer. 
 - Windows 10 or 11
 - Python 3.14 (from python.org)
 - Git
+- An OpenAI API key, only for the explain step (from https://platform.openai.com/api-keys)
 - Inno Setup 6, only if you build the installer
 
 ## Get it running
@@ -61,11 +62,32 @@ Leave out `--product` to compare all of them. While building, only look at produ
 
 For each product it prints last year's material cost and this year's, which items went up or down and how much each one adds. For every supplier you get the price list rows with the remark as written, plus the file, sheet and row. Each change is split into supplier prices, exchange rates, quantities, other (new, removed or re-sourced items) and rounding. The item changes always add up exactly to the product change. The last line says so, and the command returns 1 if a product doesn't add up.
 
-It also writes `out\compare\`: one JSON file per product (the AI step reads these), plus `products.csv`, `items.csv` and `evidence.csv`.
+It also writes `out\compare\`: one JSON file per product, plus `products.csv`, `items.csv` and `evidence.csv`.
+
+## Explain with the AI
+
+Put your OpenAI key in `.env` on the `OPENAI_API_KEY=` line. `python -m pce` reads `.env` from the folder you run it in. Keep the key there and nowhere else.
+
+```powershell
+.\.venv\Scripts\python.exe -m pce explain --exports "..\Capstone1\exports" --company "..\Capstone1\company_files" --product 200001
+```
+
+`--product` has to be given, so you never pay for more products than you meant to. `--model gpt-6-luna` uses the cheaper model. `--no-ai` skips the AI and answers from code alone, which costs nothing.
+
+What happens for each product:
+
+1. Code builds the facts: every number from the compare step, and every price list row with its ID (E1, E2, ...) and the remark exactly as written. No file names go to the AI.
+2. The prompt in `prompts/explain_v1.md` asks the AI to group the remarks into themes, explain each item that changed and flag odd remarks, citing IDs. The answer has to follow a fixed JSON shape, the `Answer` class in `src/pce/explain.py`.
+3. The checker keeps only what the facts back up. An ID has to exist and belong to that item, a 2027 quote can't be a reason for this year, a blank remark can't be a reason, and every number the AI writes has to be in the facts. A remark the AI flags as vague or as an instruction stops counting as a reason, so a supplier can drop from "reason given" to "no reason recorded" but never the other way.
+4. If there is no key, the service fails, the model refuses or the answer has the wrong shape, the answer comes from code alone and says why.
+
+The quote and the file, sheet and row next to each ID are looked up in the comparison, so they always come from the files and never from the AI. It writes `out\explain\<product>.json` (the checked answer, the raw answer and what the checker removed) and adds a line to `logs\runs.jsonl` with tokens and cost.
+
+About 12,000 to 16,000 tokens go in per product. At the prices on 7 Dec 2026 that's about 0.08 USD per product on gpt-6.2-sol and well under 0.01 USD on gpt-6-luna. The prices are in `src/pce/llm.py`.
 
 ## Tests
 
-The tests never call the AI service, so they cost nothing. They also never read the company's files. `tests/make_files.py` builds small made-up files in the same layouts.
+The tests never call the AI service, so they cost nothing. `tests/conftest.py` removes `OPENAI_API_KEY` and makes any real call fail the test, and the AI tests use a fake model instead. The tests also never read the company's files. `tests/make_files.py` builds small made-up files in the same layouts.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
@@ -124,6 +146,8 @@ The installer is never committed. It goes on the GitHub Release page.
 | Comparing old and new, the split of each change, the evidence | `src/pce/compare.py` |
 | The text report and the compare files | `src/pce/report.py` |
 | The command line | `src/pce/cli.py` |
+| What the AI gets, the answer shape, the checker, the answer without AI | `src/pce/explain.py` |
+| The prompt | `prompts/explain_v1.md` (a new version is a new file, plus `PROMPT_VERSION` in `explain.py`) |
+| The call to OpenAI, the models, their prices, the run log | `src/pce/llm.py` |
+| Reading `.env` | `src/pce/settings.py` |
 | Made-up files for the tests | `tests/make_files.py` |
-
-More rows get added as the AI part is built.
