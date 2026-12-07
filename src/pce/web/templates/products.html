@@ -1,40 +1,67 @@
 {% extends "base.html" %}
+
+{% macro sort_link(key, label) %}
+{%- if sort == key %}{{ label }}{% else %}<a href="/?sort={{ key }}">{{ label }}</a>{% endif -%}
+{% endmacro %}
+
 {% block main %}
 <h1>Products</h1>
-<p>Material cost in last year's product BOM against this year's SAP costing. Choose a product to see which items
-  changed, by how much, and the reason each supplier gave.</p>
+<p class="lead">Material cost in last year's product BOM against this year's SAP costing. Choose a product to see
+  which items changed, by how much, and the reason each supplier gave.</p>
 {% if sample %}
 <p class="alert">You are trying the built-in sample ({{ sample_products|join(", ") }}). A good first question:
   <a href="/product/{{ sample_products[0] }}">why did the price of {{ sample_products[0] }} go up?</a></p>
 {% endif %}
 
 {% if rows %}
-<table>
+<div class="cards">
+  <div class="card"><span class="label">Products compared</span><span class="big">{{ rows|length }}</span>
+    <span class="hint">old BOM against SAP costing</span></div>
+  <div class="card"><span class="label">Biggest rise</span>
+    <span class="big {{ 'up' if biggest.change > 0 else 'down' if biggest.change < 0 else '' }}">{{ biggest.change_pct|signed('%') }}</span>
+    <span class="hint"><a href="/product/{{ biggest.product }}">{{ biggest.product }} {{ biggest.description }}</a></span></div>
+  <div class="card"><span class="label">Explained by the AI</span><span class="big">{{ answered }} of {{ rows|length }}</span>
+    <span class="hint">open a product to ask</span></div>
+</div>
+
+<div class="panel flush">
+<table class="products">
+  <caption class="sr-only">Products, last year against this year</caption>
   <thead>
     <tr>
-      <th scope="col">Product</th>
-      <th scope="col">Description</th>
-      <th scope="col" class="num">Last year (MYR)</th>
-      <th scope="col" class="num">This year (MYR)</th>
-      <th scope="col" class="num">Change (MYR)</th>
-      <th scope="col" class="num">Change</th>
+      <th scope="col"{% if sort == "product" %} aria-sort="ascending"{% endif %}>{{ sort_link("product", "Product") }}</th>
+      <th scope="col" class="num wide-only">Last year (MYR)</th>
+      <th scope="col" class="num wide-only">This year (MYR)</th>
+      <th scope="col" class="num"{% if sort == "change" %} aria-sort="descending"{% endif %}>{{ sort_link("change", "Change (MYR)") }}</th>
+      <th scope="col"{% if sort == "percent" %} aria-sort="descending"{% endif %}>{{ sort_link("percent", "Change (%)") }}</th>
       <th scope="col">AI answer</th>
     </tr>
   </thead>
   <tbody>
-    {% for c, state in rows %}
+    {% for c, state, (x, width) in rows %}
     <tr>
-      <td><a href="/product/{{ c.product }}">{{ c.product }}</a></td>
-      <td>{{ c.description }}</td>
-      <td class="num">{{ c.old_total }}</td>
-      <td class="num">{{ c.new_total }}</td>
+      <td><a class="product-link" href="/product/{{ c.product }}">{{ c.product }}</a>
+        <span class="desc">{{ c.description }}</span></td>
+      <td class="num wide-only">{{ c.old_total }}</td>
+      <td class="num wide-only">{{ c.new_total }}</td>
       <td class="num {{ 'up' if c.change > 0 else 'down' if c.change < 0 else '' }}">{{ c.change|signed }}</td>
-      <td class="num">{{ c.change_pct|signed('%') }}</td>
-      <td>{{ state }}</td>
+      <td class="bar-cell">
+        <svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="{{ 'up' if c.change > 0 else 'down' }}" x="{{ '%.2f'|format(x) }}" y="1" width="{{ '%.2f'|format(width) }}" height="8"></rect>
+          <line x1="{{ '%.2f'|format(zero) }}" x2="{{ '%.2f'|format(zero) }}" y1="0" y2="10" vector-effect="non-scaling-stroke"></line>
+        </svg>
+        <span class="num">{{ c.change_pct|signed('%') }}</span>
+      </td>
+      <td>
+        {%- if state.startswith("Answered") %}<span class="tag good">{{ state }}</span>
+        {%- elif state.startswith("Files changed") %}<span class="tag warn">{{ state }}</span>
+        {%- else %}<span class="tag">{{ state }}</span>{% endif -%}
+      </td>
     </tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}
 <p class="alert bad">No product could be compared. The <a href="/data-quality">data quality</a> page says what is missing.</p>
 {% endif %}
@@ -45,6 +72,6 @@
 {% endif %}
 
 <p class="hint">Read from {{ exports }} and {{ company }}.
-  Data quality: {{ counts.error or 0 }} errors, {{ counts.warning or 0 }} warnings, {{ counts.info or 0 }} notes.</p>
-<p><button type="button" id="reload">Read the files again</button> <span class="status" id="reload-status" role="status"></span></p>
+  Data quality: {{ (counts.error or 0)|count("error", "errors") }}, {{ (counts.warning or 0)|count("warning", "warnings") }},
+  {{ (counts.info or 0)|count("note", "notes") }}. <a href="/files">How the files were read</a>.</p>
 {% endblock %}

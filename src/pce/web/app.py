@@ -1,4 +1,5 @@
-"""The web app: the first-run pop-up, the product list, one page per product and the data quality page.
+"""The web app: the first-run pop-up, the product list, one page per product (with a print view and an
+Excel download), the files page that shows how the files were cleaned, and the data quality page.
 
 It only runs on this computer (launcher.py listens on 127.0.0.1), and it has three locks on the door:
 - Every request must name 127.0.0.1 or localhost as its host. A web page on another site can't
@@ -16,17 +17,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import threading
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -35,8 +39,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pce import __version__, llm, settings
 from pce.clean import CleanData, load
 from pce.compare import ProductComparison, compare_products
+from pce.excel_report import product_workbook
 from pce.explain import explain, user_message
-from pce.report import ALWAYS_SHOWN, PARTS, explanation_json, signed
+from pce.report import ALWAYS_SHOWN, PARTS, count_of, explanation_json, signed
 
 HERE = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(32)
@@ -49,6 +54,14 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
 }
 MODEL_NAME = r"^[A-Za-z0-9._:-]+$"
+NEEDS_A_LOOK = ("unexplained", "no reason recorded", "some reasons missing")
+STATUS_ORDER = ("reason given",) + NEEDS_A_LOOK[::-1] + ("added", "dropped")
+STATUS_LOOK = {"reason given": "good", "read": "good",
+               "some reasons missing": "warn", "no reason recorded": "warn", "warning": "warn",
+               "unexplained": "bad", "missing": "bad", "refused": "bad", "failed": "bad", "error": "bad"}
+DATA_LINES = {"data", "item", "extra supplier", "price"}
+CHART_ITEMS = 8
+SORTS = {"product": lambda c: c.product, "change": lambda c: -c.change, "percent": lambda c: -(c.change_pct or 0)}
 
 app = FastAPI(title="Price change explainer", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
@@ -58,7 +71,10 @@ templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["signed"] = signed
 templates.env.filters["day"] = lambda day: f"{day:%d.%m.%Y}" if day else ""
 templates.env.filters["rate"] = lambda share: f"{share:.0%}" if share is not None else ""
-templates.env.globals.update(token=TOKEN, version=__version__, PARTS=PARTS, ALWAYS_SHOWN=ALWAYS_SHOWN)
+templates.env.filters["count"] = count_of
+templates.env.filters["look"] = lambda status: STATUS_LOOK.get(status, "plain")
+templates.env.globals.update(token=TOKEN, version=__version__, PARTS=PARTS, ALWAYS_SHOWN=ALWAYS_SHOWN,
+                             STATUS_ORDER=STATUS_ORDER)
 
 
 @app.middleware("http")
@@ -81,6 +97,8 @@ class Loaded:
     data: CleanData
     comparisons: dict[str, ProductComparison] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
+    seconds: float = 0.0
+    read_at: str = ""
 
 
 class Workspace:
@@ -95,9 +113,11 @@ class Workspace:
         folders = settings.folders()
         with self.lock:
             if reload or self.loaded is None or self.loaded.folders != folders:
+                started = time.perf_counter()
                 data = load(*folders)
                 comparisons, skipped = compare_products(data)
-                self.loaded = Loaded(folders, data, {c.product: c for c in comparisons}, skipped)
+                self.loaded = Loaded(folders, data, {c.product: c for c in comparisons}, skipped,
+                                     round(time.perf_counter() - started, 1), datetime.now().strftime("%d.%m.%Y %H:%M"))
             return self.loaded
 
 
@@ -150,14 +170,36 @@ def health() -> dict:
     return {"status": "ok", "version": __version__}
 
 
+def bar_geometry(values: list[Decimal]) -> tuple[float, list[tuple[float, float]]]:
+    """Where the zero line sits and where each bar starts and how wide it is, in percent of the chart
+    width. Rises go right of the zero line and falls go left, on one scale for both sides."""
+    rise = max((v for v in values if v > 0), default=Decimal(0))
+    fall = max((-v for v in values if v < 0), default=Decimal(0))
+    span = rise + fall
+    if not span:
+        return 0.0, [(0.0, 0.0) for _ in values]
+    zero = float(fall / span * 100)
+    bars = []
+    for v in values:
+        width = float(abs(v) / span * 100)
+        bars.append((zero if v >= 0 else zero - width, width))
+    return zero, bars
+
+
 @app.get("/")
-def products(request: Request):
+def products(request: Request, sort: str = "product"):
     if not settings.is_configured():
         return RedirectResponse("/setup", status_code=303)
     loaded = workspace.current()
     exports, company = loaded.folders
-    return page(request, "products.html",
-                rows=[(c, answer_state(c)) for c in loaded.comparisons.values()],
+    sort = sort if sort in SORTS else "product"
+    comparisons = sorted(loaded.comparisons.values(), key=SORTS[sort])
+    states = [answer_state(c) for c in comparisons]
+    zero, bars = bar_geometry([c.change_pct or Decimal(0) for c in comparisons])
+    biggest = max(comparisons, key=lambda c: c.change_pct or 0, default=None)
+    return page(request, "products.html", active="products", sort=sort, zero=zero,
+                rows=list(zip(comparisons, states, bars)), biggest=biggest,
+                answered=sum(state.startswith("Answered") for state in states),
                 skipped=loaded.skipped, counts=Counter(i.severity for i in loaded.data.issues),
                 sample=settings.uses_sample(), sample_products=settings.SAMPLE_PRODUCTS,
                 exports=exports, company=company)
@@ -170,33 +212,105 @@ def product_page(request: Request, product: str):
     c = workspace.current().comparisons.get(product)
     if c is None:
         return not_found(request, f"There is no product {product} in the files.")
-    saved = saved_answer(product)
-    fresh = saved if saved and saved.get("facts_hash") == facts_hash(c) else None
-    return page(request, "product.html", c=c, saved=fresh, stale=saved if saved and not fresh else None,
-                **product_view(c, fresh))
+    saved = fresh_answer(c)
+    stale = saved_answer(product) if saved is None else None
+    return page(request, "product.html", active="products", c=c, saved=saved, stale=stale,
+                **product_view(c, saved))
+
+
+def fresh_answer(c: ProductComparison) -> dict | None:
+    """The saved answer, but only while the facts it was made from are still the same."""
+    saved = saved_answer(c.product)
+    return saved if saved and saved.get("facts_hash") == facts_hash(c) else None
 
 
 def product_view(c: ProductComparison, saved: dict | None) -> dict:
     """What the product page needs beside the comparison. Quotes, sources and numbers always come
-    from the comparison, looked up by evidence ID; the saved answer only adds the AI's words."""
+    from the comparison, looked up by evidence ID; the saved answer only adds the AI's words.
+    A supplier's status is the AI-checked one when there is an answer, otherwise the code's own."""
     rows = {e.id: e for item in c.items for s in item.suppliers for e in s.evidence + s.upcoming}
     changed = sorted((item for item in c.items if item.status != "same"), key=lambda item: abs(item.change),
                      reverse=True)
     upcoming = [e for item in c.items for s in item.suppliers for e in s.upcoming]
     answer = saved["answer"] if saved else None
     flags = {f["evidence_id"]: f for f in answer["remark_flags"]} if answer else {}
+    reasons = {(r["material"], r["vendor"]): r for r in saved["reasons"]} if saved else {}
     shown = {e.id for item in changed for s in item.suppliers for e in s.evidence} | {e.id for e in upcoming}
+
+    statuses, supplier_status, attention = {}, {}, []
+    for item in changed:
+        statuses[item.material] = Counter()
+        look = {}
+        for s in item.suppliers:
+            r = reasons.get((item.material, s.vendor))
+            status = r["status"] if r else s.reason_status
+            supplier_status[(item.material, s.vendor)] = status
+            if status == "no change":
+                continue
+            statuses[item.material][status] += 1
+            if status in NEEDS_A_LOOK:
+                look.setdefault(status, []).append(s.vendor_name)
+        if look:
+            attention.append((item, [(status, look[status]) for status in NEEDS_A_LOOK if status in look]))
+
+    top = changed[:CHART_ITEMS]
+    zero, bars = bar_geometry([item.change for item in top])
     return {
         "answer": answer,
         "rows": rows,
         "flags": flags,
         "words": {i["item"]: i["explanation"] for i in answer["items"]} if answer else {},
-        "reasons": {(r["material"], r["vendor"]): r for r in saved["reasons"]} if saved else {},
+        "reasons": reasons,
         "changed": changed,
         "same": [item for item in c.items if item.status == "same"],
         "upcoming": upcoming,
         "other_flags": [rows[i] for i in flags if i not in shown and i in rows],
+        "statuses": statuses,
+        "supplier_status": supplier_status,
+        "status_counts": sum(statuses.values(), Counter()),
+        "attention": attention,
+        "chart": list(zip(top, bars)),
+        "chart_zero": zero,
+        "chart_rest": len(changed) - len(top),
     }
+
+
+@app.get("/product/{product}/excel")
+def product_excel(product: str):
+    if not settings.is_configured():
+        return RedirectResponse("/setup", status_code=303)
+    c = workspace.current().comparisons.get(product)
+    if c is None:
+        return JSONResponse({"message": f"There is no product {product} in the files."}, 404)
+    saved = fresh_answer(c)
+    content = product_workbook(c, saved, product_view(c, saved))
+    name = re.sub(r"[^A-Za-z0-9_-]", "", c.product)
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="price-change-{name}.xlsx"'})
+
+
+@app.get("/files")
+def files_page(request: Request):
+    """How the files were read and cleaned: every file, the layout found, the data rows kept and the
+    other lines (headings, subtotals, blanks) that were set aside or only used as checks."""
+    if not settings.is_configured():
+        return RedirectResponse("/setup", status_code=303)
+    loaded = workspace.current()
+    data = loaded.data
+    groups = {"SAP exports": [], "Old product BOMs": [], "Price lists": [], "Other files": []}
+    for f in data.files:
+        group = ("SAP exports" if f.kind.startswith("SAP") else "Old product BOMs" if f.kind == "old BOM"
+                 else "Price lists" if f.kind == "price list" else "Other files")
+        kept = sum(n for line, n in f.line_counts.items() if line in DATA_LINES)
+        other = ", ".join(f"{line} {n}" for line, n in f.line_counts.items() if line not in DATA_LINES)
+        groups[group].append((f, kept, other))
+    exports, company = loaded.folders
+    return page(request, "files.html", active="files", loaded=loaded, data=data, groups=groups,
+                kept=sum(kept for rows in groups.values() for _, kept, _ in rows),
+                read=sum(f.status == "read" for f in data.files),
+                layouts=Counter(f.detail for f in data.files if f.kind == "price list" and f.status == "read"),
+                matched=sum(check.matches for check in data.unit_cost_checks),
+                counts=Counter(i.severity for i in data.issues), exports=exports, company=company)
 
 
 @app.get("/data-quality")
@@ -204,7 +318,8 @@ def data_quality(request: Request):
     if not settings.is_configured():
         return RedirectResponse("/setup", status_code=303)
     data = workspace.current().data
-    return page(request, "data_quality.html", data=data, counts=Counter(i.severity for i in data.issues))
+    return page(request, "data_quality.html", active="quality", data=data,
+                counts=Counter(i.severity for i in data.issues))
 
 
 @app.get("/setup")
@@ -221,7 +336,7 @@ def settings_screen(request: Request, key: str = ""):
 
 def setup_page(request: Request, first_run: bool, key_rejected: bool = False):
     sample = settings.sample_dir()
-    return page(request, "setup.html", first_run=first_run, key_rejected=key_rejected,
+    return page(request, "setup.html", active="settings", first_run=first_run, key_rejected=key_rejected,
                 masked_key=settings.mask(settings.get("OPENAI_API_KEY")),
                 model=settings.get("LLM_MODEL") or llm.DEFAULT_MODEL,
                 models=[llm.DEFAULT_MODEL, llm.COMPARISON_MODEL],

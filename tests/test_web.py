@@ -1,13 +1,18 @@
 """The app's pages, the first-run pop-up and its guards. The AI service and the key test are stand-ins."""
 
 import json
+import re
+from io import BytesIO
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 from make_files import set_cell
 from pce import llm, settings
 from pce.explain import Reply
+from pce.web import app as app_module
 from pce.web.app import TOKEN, app
 from test_explain import fake_model, good_answer
 
@@ -204,7 +209,52 @@ def test_product_page_without_an_answer(client, configured):
     assert "Explain with AI" in page and "Resin price up" in page
     assert "PriceList_100005_SEAL_RING.xlsx, sheet &#39;Sheet1&#39;, row 6" in page
     assert client.get("/product/999999").status_code == 404
-    assert "PriceList_100005" in client.get("/data-quality").text
+    assert 'id="print"' in page and 'href="/product/200001/excel"' in page
+
+
+def test_files_page_shows_how_each_file_was_cleaned(client, configured):
+    page = client.get("/files").text
+    assert "SAP_EXPORT_BOM.csv" in page and "PriceList_100005_SEAL_RING.xlsx" in page
+    assert "simple history" in page and "Data rows" in page and "Read and clean the files again" in page
+
+
+def test_products_can_be_sorted_by_change(client, key_passes):
+    settings.save({"OPENAI_API_KEY": FAKE_KEY, "USE_SAMPLE_DATA": "true"})
+
+    def order(url):
+        table = client.get(url).text.split('<table class="products">')[1]
+        return sorted(settings.SAMPLE_PRODUCTS, key=lambda product: table.index(f'href="/product/{product}"'))
+
+    assert order("/?sort=change") == ["200002", "200004", "200001"]
+    assert order("/?sort=nonsense") == ["200001", "200002", "200004"]
+    page = client.get("/").text
+    assert "1 note." in page and "1 notes" not in page
+
+
+def test_excel_download_keeps_the_sources_and_supplier_text_stays_text(client, configured):
+    exports, company = configured
+    price_list = company / "price_lists" / "PriceList_100005_SEAL_RING.xlsx"
+    wb = load_workbook(price_list)
+    wb.worksheets[0]["E6"] = '=HYPERLINK("http://example.com","Resin price up")'
+    wb.worksheets[0]["E6"].data_type = "s"
+    wb.save(price_list)
+
+    response = client.get("/product/200001/excel")
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == 'attachment; filename="price-change-200001.xlsx"'
+    workbook = load_workbook(BytesIO(response.content))
+    assert workbook.sheetnames == ["Summary", "Items", "Reasons", "Next year"]
+    [row] = [row for row in workbook["Reasons"].iter_rows(min_row=2) if row[9].value.startswith("=HYPERLINK")]
+    assert row[9].data_type == "s"
+    assert [cell.value for cell in row[12:]] == ["PriceList_100005_SEAL_RING.xlsx", "Sheet1", 6]
+
+
+def test_templates_have_no_inline_styles_or_scripts():
+    for template in (Path(app_module.__file__).parent / "templates").glob("*.html"):
+        text = template.read_text(encoding="utf-8")
+        assert "style=" not in text, template.name
+        assert not re.search(r"\son[a-z]+=", text), template.name
+        assert not re.search(r"<script(?![^>]*\bsrc=)", text), template.name
 
 
 def test_supplier_text_is_shown_as_text_not_html(client, configured):

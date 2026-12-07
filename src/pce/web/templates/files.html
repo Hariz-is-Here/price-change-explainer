@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Files{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div>
+    <h1>Files</h1>
+    <p class="lead">How the app read and cleaned your files. The files are distorted on purpose (page headings,
+      subtotals, repeated headers, four price list layouts), so each reader keeps the data rows and sets the rest
+      aside. Your files are never changed.</p>
+  </div>
+  <div class="tools">
+    <button type="button" id="reload" class="primary">Read and clean the files again</button>
+  </div>
+</div>
+<p class="status" id="reload-status" role="status"></p>
+
+<div class="cards">
+  <div class="card"><span class="label">Files read</span><span class="big">{{ read }} of {{ data.files|length }}</span>
+    <span class="hint">{{ loaded.seconds }} seconds, at {{ loaded.read_at }}</span></div>
+  <div class="card"><span class="label">Data rows kept</span><span class="big">{{ kept }}</span>
+    <span class="hint">headings, subtotals and blanks set aside</span></div>
+  <div class="card"><span class="label">SAP unit costs rebuilt</span>
+    <span class="big {{ 'down' if matched == data.unit_cost_checks|length else 'up' }}">{{ matched }} of {{ data.unit_cost_checks|length }}</span>
+    <span class="hint">worked out again from the files and checked against SAP</span></div>
+  <div class="card"><span class="label">Data quality</span>
+    <span class="big">{{ (counts.warning or 0)|count("warning", "warnings") }}</span>
+    <span class="hint">{{ (counts.error or 0)|count("error", "errors") }}, {{ (counts.info or 0)|count("note", "notes") }}.
+      <a href="/data-quality">See them</a></span></div>
+</div>
+
+<p class="hint">Exports folder: {{ exports }}<br>Company files folder: {{ company }}</p>
+{% if layouts %}
+<p class="hint">Price list layouts found: {% for layout, n in layouts.most_common() %}{{ layout }} ({{ n }}){{ ", " if not loop.last }}{% endfor %}.</p>
+{% endif %}
+
+{% for group, rows in groups.items() if rows %}
+<section class="panel flush" aria-labelledby="group-{{ loop.index }}">
+  <h2 id="group-{{ loop.index }}" class="panel-title">{{ group }} <span class="hint">{{ rows|length|count("file", "files") }}</span></h2>
+  <table>
+    <thead><tr><th scope="col">File</th><th scope="col">Status</th>
+      {% if group == "Price lists" %}<th scope="col">Layout</th>{% endif %}
+      <th scope="col" class="num">Data rows</th><th scope="col">Other lines, set aside or used as checks</th></tr></thead>
+    <tbody>
+      {% for f, kept, other in rows %}
+      <tr><td>{{ f.file }}</td><td><span class="tag {{ f.status|look }}">{{ f.status }}</span></td>
+        {% if group == "Price lists" %}<td>{{ f.detail }}</td>{% endif %}
+        <td class="num">{{ kept if f.status == "read" else "" }}</td>
+        <td class="hint">{{ other if f.status == "read" else f.detail }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+{% endblock %}
