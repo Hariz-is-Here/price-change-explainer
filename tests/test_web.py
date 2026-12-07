@@ -11,7 +11,7 @@ from pce.explain import Reply
 from pce.web.app import TOKEN, app
 from test_explain import fake_model, good_answer
 
-FAKE_KEY = "sk-fake-test-key-123456789"
+FAKE_KEY = "fake-key-for-tests-6789"
 LOCAL = "http://127.0.0.1:8765"
 HEADERS = {"X-PCE-Token": TOKEN}
 
