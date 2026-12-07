@@ -23,6 +23,17 @@ Work in progress (capstone build, December 2026). The cleaning, the comparison, 
 
 The key is yours, and your OpenAI account pays for each answer (about 0.005 USD per product). Your settings, saved answers and run log stay in `%APPDATA%\PriceChangeExplainer`. To uninstall, use Windows Settings, Apps. It asks whether to remove that folder too, and the default is No.
 
+## Where your files come from
+
+The app runs on your own computer and reads your files where they already are. You point it at two folders once, in the first-run pop-up. **Choose folder** opens the normal Windows folder window. After that it only looks in those two folders. It doesn't search the rest of your PC, and it never copies, uploads or changes a file.
+
+- **Export folder.** The six files the legacy system saves from its EXPORT screen: `SAP_EXPORT_BOM.csv`, `SAP_EXPORT_COSTED_BOM.csv`, `SAP_EXPORT_PRICE_CONDITIONS.csv`, `SE16_LFA1.txt`, `SE16_MARA.txt` and `SE16_TCURR.txt`. They have to be in that folder itself, not in a subfolder.
+- **Company files folder.** Last year's product BOMs (`OldBOM_FY2025_<product>.xlsx`) and the item manager's supplier price lists (`PriceList_<item>.xlsx`). Subfolders are fine. Anything else in there is skipped, and the Files page lists it.
+
+When something changes, say a new export from the legacy system or an updated price list, open the **Files** page and press **Read and clean the files again**. There's nothing to drag in or upload.
+
+Only `.csv`, `.txt` and `.xlsx` files up to 20 MB are read. Workbooks with macros are refused and formulas are never run. Your files stay on your computer. When you ask for an AI answer, only the facts for that one product (its numbers and the supplier remarks behind them) go to OpenAI.
+
 ## Try it with the sample
 
 No legacy system? Press **Use sample data** in the first-run pop-up. The sample has three products: 200001 (rice cooker 1.8L), 200002 (rice cooker 1.0L) and 200004 (air fryer 4L), with only the items, suppliers and files they use.
