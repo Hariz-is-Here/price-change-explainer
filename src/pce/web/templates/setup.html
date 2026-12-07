@@ -60,22 +60,28 @@
       </button>
     </div>
     <div id="own-folders" hidden>
+      <p class="hint">The app reads your files where they already are, on this computer. It only looks in the two
+        folders you choose here, and never copies, uploads or changes a file.</p>
       <label for="exports">Folder with the legacy system's export files</label>
+      <p class="field-help" id="exports-help">The six files the legacy system saves from its EXPORT screen: SAP_EXPORT_BOM.csv,
+        SAP_EXPORT_COSTED_BOM.csv, SAP_EXPORT_PRICE_CONDITIONS.csv, SE16_LFA1.txt, SE16_MARA.txt and SE16_TCURR.txt.</p>
       <div class="row">
-        <input id="exports" value="{{ exports }}" spellcheck="false" placeholder="for example C:\Capstone1\exports">
+        <input id="exports" aria-describedby="exports-help" value="{{ exports }}" spellcheck="false" placeholder="for example C:\Capstone1\exports">
         <button type="button" id="exports-browse">Choose folder</button>
       </div>
       <p class="status" id="exports-status" role="status"></p>
       {% if from_env.EXPORTS_DIR %}<p class="dev-note">Set in .env (developer setup), so this folder wins.</p>{% endif %}
 
       <label for="company">Folder with the company's own Excel files</label>
+      <p class="field-help" id="company-help">Last year's product BOMs (files starting with OldBOM_) and the supplier price lists
+        (files starting with PriceList_). Subfolders are fine.</p>
       <div class="row">
-        <input id="company" value="{{ company }}" spellcheck="false" placeholder="for example C:\Capstone1\company_files">
+        <input id="company" aria-describedby="company-help" value="{{ company }}" spellcheck="false" placeholder="for example C:\Capstone1\company_files">
         <button type="button" id="company-browse">Choose folder</button>
       </div>
       <p class="status" id="company-status" role="status"></p>
       {% if from_env.COMPANY_FILES_DIR %}<p class="dev-note">Set in .env (developer setup), so this folder wins.</p>{% endif %}
-      <p class="hint">The app only reads these folders and never changes a file.</p>
+      <p class="hint">When a file changes later, press Read and clean the files again on the Files page.</p>
     </div>
   </div>
 

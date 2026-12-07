@@ -396,6 +396,13 @@ button.choice[aria-pressed="true"]::before {
   margin-top: 0.5rem;
 }
 
+.field-help {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.1rem 0 0.3rem;
+  word-break: break-word;
+}
+
 .dev-note {
   color: var(--muted);
   font-size: 0.8rem;
