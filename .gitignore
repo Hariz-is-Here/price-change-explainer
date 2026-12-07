@@ -15,6 +15,9 @@ build/
 dist/
 *.exe
 
+# Clean tables made from the company data (python -m pce clean). Never committed.
+out/
+
 # Databases and backups
 *.sqlite
 *.db

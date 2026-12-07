@@ -1,5 +1,7 @@
-"""Lets you start the app with:  python -m pce"""
+"""Lets you run:  python -m pce   (see cli.py for the commands)"""
 
-from pce.launcher import main
+import sys
 
-main()
+from pce.cli import main
+
+sys.exit(main())
