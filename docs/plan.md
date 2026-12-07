@@ -38,6 +38,15 @@ First real runs on the 8 dev products, gpt-6-luna, 7 Dec:
 - Prompt v2 asks for the bare item number and says not to cite blank or flagged remarks, or anything but 2027 rows in the outlook. The checker now also reads "100010 ALUMINIUM DIECAST BASE" as item 100010. Same 8 products: 0 things removed, 0.043 USD.
 - The AI's "vague" flags look right when read through: "price up", "Price revision for next year", "Annual price review", "Cost up across the board", "see email". They lowered 60 of the 374 supplier statuses, for example 35 went from "reason given" to "no reason recorded". That follows the brief, but it rests on the model's judgement, so the evaluation has to check these flags by hand and see if two runs agree.
 
+## Found while building Phase 4
+
+- Reading the full folders takes about 8 seconds, the sample about 2. The app reads them once and keeps them in memory until the folders change or the user presses Read the files again.
+- Test key looks up the model with the key (a free request). That checks the key and that it may use the chosen model in one go, without paying for an answer.
+- The brief says `.env` (environment variables) comes before `settings.json`. So when run from source, a key saved in the pop-up isn't used if `.env` has one. The pop-up says so next to that field.
+- The sample's SAP files lost their Windows line endings in git at first, because of `* text=auto eol=lf`. `.gitattributes` now keeps them byte for byte, so the sample stays a true cut of the SAP output.
+- A saved answer is tied to a fingerprint of the facts the AI saw. If the files change, the page hides the old answer and asks again, so an answer is never shown next to numbers it wasn't made from.
+- First run in the app on 200001 (sample, gpt-6-luna): 0.0052 USD, about a minute, every quote shown with its file, sheet and row.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.
