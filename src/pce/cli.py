@@ -6,18 +6,19 @@
     python -m pce explain --exports <folder> --company <folder> --product 200001 ... [--model <name>] [--no-ai]
 
 The folders can also come from the EXPORTS_DIR and COMPANY_FILES_DIR settings, the model from
-LLM_MODEL. explain needs OPENAI_API_KEY, unless --no-ai is given.
+LLM_MODEL. explain needs OPENAI_API_KEY, unless --no-ai is given. Settings are read by
+settings.get: an environment variable (or .env) first, then the app's settings.json.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
-from pce import launcher
+from pce import launcher, settings
 
 
 def _folders_given(args: argparse.Namespace) -> bool:
@@ -74,7 +75,7 @@ def _explain(args: argparse.Namespace) -> int:
     data = load(Path(args.exports), Path(args.company))
     comparisons, skipped = compare_products(data, args.product)
     model = None if args.no_ai else args.model
-    ask = None if args.no_ai else llm.ask_openai
+    ask = None if args.no_ai else partial(llm.ask_openai, api_key=settings.get("OPENAI_API_KEY"))
     total_cost = Decimal(0)
     for c in comparisons:
         result = explain(c, model, ask)
@@ -102,9 +103,9 @@ def main(argv: list[str] | None = None) -> int:
                                  ("compare", "compare this year's SAP costing with last year's BOM", "out/compare"),
                                  ("explain", "explain each product's change, with the AI", "out/explain")):
         command = commands.add_parser(name, help=help_text)
-        command.add_argument("--exports", default=os.environ.get("EXPORTS_DIR"),
+        command.add_argument("--exports", default=settings.get("EXPORTS_DIR"),
                              help="folder with the SAP export files")
-        command.add_argument("--company", default=os.environ.get("COMPANY_FILES_DIR"),
+        command.add_argument("--company", default=settings.get("COMPANY_FILES_DIR"),
                              help="folder with the company's Excel files")
         command.add_argument("--out", default=out, help=f"where to write the results (default {out})")
         if name == "compare":
@@ -113,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             from pce.llm import DEFAULT_MODEL
 
             command.add_argument("--product", nargs="+", required=True, help="the products to explain")
-            command.add_argument("--model", default=os.environ.get("LLM_MODEL") or DEFAULT_MODEL,
+            command.add_argument("--model", default=settings.get("LLM_MODEL") or DEFAULT_MODEL,
                                  help=f"AI model (default LLM_MODEL, or {DEFAULT_MODEL})")
             command.add_argument("--no-ai", action="store_true", help="answer from code only, no AI service")
             command.add_argument("--log", default="logs/runs.jsonl", help="run log (default logs/runs.jsonl)")
