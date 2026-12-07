@@ -24,6 +24,20 @@ Counts are for the 8 products we build on, not the holdout ones.
 - Some remarks don't fit the number. Item 100009 has "supplier said cost up" on a row where the price went down. Code can't judge text like that, so the AI has to, and its answer gets checked against the rows.
 - Labour and overhead in the old BOMs are exactly 8% and 12% of material cost. The report uses the same rates for an estimated product cost this year, and says it's an estimate.
 
+## Found while building Phase 3
+
+- The AI provider is OpenAI, not Claude as first planned, because the key comes from an organisation's OpenAI account. The main model is gpt-6-luna, which is cheap enough to run on every product. Prices were checked on OpenAI's pricing page on 7 Dec 2026.
+- The facts for one dev product are 38,000 to 52,000 characters, so roughly 12,000 to 16,000 tokens go in per answer.
+- The checker can catch IDs that don't exist or belong to another item, a 2027 quote used as a reason, a blank remark used as a reason, and numbers that aren't in the facts. It can't tell whether the AI's words really match the remark it cites. The evaluation checks that by hand.
+- Some dev remarks need reading, not code. A EUR supplier writes "usd stronger, price adjusted", one row says "No change ?", and 100009 has "supplier said cost up" on a price decrease. The prompt asks the AI to flag remarks like these.
+- The organisation's key can only use gpt-6-luna, gpt-5.6-luna and gpt-4.1-mini. So gpt-6.2-sol (the first pick to compare against) is out. The evaluation compares gpt-6-luna with gpt-5.6-luna, the generation before it, which costs twice as much per input token and 2.4 times per output token.
+
+First real runs on the 8 dev products, gpt-6-luna, 7 Dec:
+
+- Prompt v1: all 8 answered by the AI, 0.041 USD in total, about 40 seconds each. The checker removed or replaced 139 things. No made-up numbers at all. Most of it was the AI writing the item name after the item number, where only the number was asked for (so every item of two products fell back to the code's text), citing rows with a blank remark, and citing remarks it had itself flagged as vague.
+- Prompt v2 asks for the bare item number and says not to cite blank or flagged remarks, or anything but 2027 rows in the outlook. The checker now also reads "100010 ALUMINIUM DIECAST BASE" as item 100010. Same 8 products: 0 things removed, 0.043 USD.
+- The AI's "vague" flags look right when read through: "price up", "Price revision for next year", "Annual price review", "Cost up across the board", "see email". They lowered 60 of the 374 supplier statuses, for example 35 went from "reason given" to "no reason recorded". That follows the brief, but it rests on the model's judgement, so the evaluation has to check these flags by hand and see if two runs agree.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.
