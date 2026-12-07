@@ -129,21 +129,49 @@ The tests never call the AI service, so they cost nothing. `tests/conftest.py` r
 
 Two steps. PyInstaller puts Python and every library into one folder, then Inno Setup turns that folder into a single `Setup.exe`. Both run on Windows only.
 
-1. Build the app folder (`dist\PriceChangeExplainer\`):
+1. Build the app folder (`dist\PriceChangeExplainer\`, about 50 MB). It holds the program, the pages, the prompts and a copy of `sample_data\exports` and `sample_data\company_files` next to the program. No `.env`, key, test or company file goes in.
 
    ```powershell
    .\.venv\Scripts\pyinstaller.exe installer\pce.spec --noconfirm
    ```
 
-2. Build the installer (`dist\PriceChangeExplainer-Setup-<version>.exe`), using `ISCC.exe` from the Inno Setup folder:
+2. Build the installer (`dist\PriceChangeExplainer-Setup-<version>.exe`, about 25 MB), using `ISCC.exe` from the Inno Setup folder. If you installed Inno Setup for all users:
 
    ```powershell
    & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\setup.iss
    ```
 
-To check a build without opening a browser, run `dist\PriceChangeExplainer\PriceChangeExplainer.exe --no-browser` and open http://127.0.0.1:8765/health.
+   If you installed it just for yourself:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\setup.iss
+   ```
+
+What the installer does:
+
+- Installs for the current user only, in `%LOCALAPPDATA%\Programs\PriceChangeExplainer`, so it needs no admin rights.
+- Adds a Start menu shortcut and, if the user ticks it, a desktop shortcut.
+- Marks the sample files read-only.
+- Never touches `%APPDATA%\PriceChangeExplainer`, so installing a new version keeps the settings, answers and log.
+- On uninstall it asks "Also remove my data?". The default is No. A silent uninstall keeps the data.
+
+To check a build without opening a browser, run `dist\PriceChangeExplainer\PriceChangeExplainer.exe --no-browser` and open http://127.0.0.1:8765/health. If the app can't start, its window shows the error and waits for Enter.
 
 The installer is never committed. It goes on the GitHub Release page.
+
+## Make a release
+
+`.github/workflows/release.yml` builds the installer on GitHub and attaches it to a Release when you push a tag that starts with `v`. First set the new version in `src/pce/__init__.py` and merge that to `main`. Then tag it:
+
+```powershell
+git tag v0.1.0
+```
+
+```powershell
+git push origin v0.1.0
+```
+
+The workflow runs the tests, checks that the tag matches the version in the code, builds the app folder, fails if it finds a `.env`, anything that looks like a key or an Excel file outside the sample, builds the installer, installs it silently, checks that the app answers on `/health`, uninstalls it, and only then creates the Release. A Release is public, so only push a tag when the build is ready to share.
 
 ## Working rules
 
@@ -163,12 +191,12 @@ The installer is never committed. It goes on the GitHub Release page.
 
 | To change | Edit |
 | --- | --- |
-| The version number | `src/pce/__init__.py` (also `installer/setup.iss`) |
+| The version number | `src/pce/__init__.py` (the release workflow passes it to the installer; `installer/setup.iss` has a default for local builds) |
 | How the app starts, the port | `src/pce/launcher.py` |
 | The pages, the pop-up's endpoints, the local-only guard and security headers | `src/pce/web/app.py` |
 | What the pages show | `src/pce/web/templates/` |
 | How the pages look, the pop-up's buttons | `src/pce/web/static/style.css` and `app.js` |
-| The installer | `installer/pce.spec` and `installer/setup.iss` |
+| The installer | `installer/pce.spec` (what goes in the app folder), `installer/setup.iss` (the installer and the uninstall question), `.github/workflows/release.yml` (the release build) |
 | Products kept unseen for evaluation | `eval/holdout.txt` |
 | Reading the SAP downloads | `src/pce/readers/sap_reports.py` and `se16.py` |
 | Reading the Excel files | `src/pce/readers/old_bom.py` and `price_lists.py` (column names they accept are at the top) |

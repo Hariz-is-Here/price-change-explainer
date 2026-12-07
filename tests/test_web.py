@@ -104,7 +104,7 @@ def test_posts_need_this_computer_and_the_page_token(key_passes):
 def test_test_key_says_why_a_key_failed(client, monkeypatch):
     monkeypatch.setattr(llm, "check_key", lambda key, model: llm.KEY_REJECTED)
     result = client.post("/api/settings/test-key", json={"key": FAKE_KEY}, headers=HEADERS).json()
-    assert result == {"ok": False, "message": "Not accepted: the API key was not accepted."}
+    assert result == {"ok": False, "message": "The test failed: the API key was not accepted."}
 
 
 def test_a_strange_model_name_is_refused(client, key_passes):

@@ -1,6 +1,9 @@
 #define AppName "Price Change Explainer"
-#define AppVersion "0.1.0"
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
 #define AppExe "PriceChangeExplainer.exe"
+#define DataFolder "PriceChangeExplainer"
 
 [Setup]
 AppId={{6F1D2B7C-3A58-4C2E-9B0D-5E7A41C8F903}
@@ -10,6 +13,7 @@ AppPublisher=Muhammad Hariz Bin Zulkarnain
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\PriceChangeExplainer
 DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
 OutputDir=..\dist
 OutputBaseFilename=PriceChangeExplainer-Setup-{#AppVersion}
 Compression=lzma2
@@ -17,12 +21,15 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+CloseApplications=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "..\dist\PriceChangeExplainer\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\dist\PriceChangeExplainer\*"; Excludes: "sample_data"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\dist\PriceChangeExplainer\sample_data\*"; DestDir: "{app}\sample_data"; Attribs: readonly; Flags: recursesubdirs ignoreversion overwritereadonly uninsremovereadonly
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -33,18 +40,18 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// The user's settings and data live in %APPDATA%\PriceChangeExplainer, outside the install folder.
-// When uninstalling, ask before deleting them. The default answer is No.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    DataDir := ExpandConstant('{userappdata}\PriceChangeExplainer');
+    DataDir := ExpandConstant('{userappdata}\{#DataFolder}');
     if DirExists(DataDir) then
-      if MsgBox('Also remove my data and settings?' #13#10 + DataDir,
-                mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      if SuppressibleMsgBox('Also remove my data?' + #13#10#13#10 +
+                            'Your settings, saved answers and run log are in ' + DataDir + '.' + #13#10 +
+                            'Choose No to keep them for the next time you install the app.',
+                            mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
         DelTree(DataDir, True, True, True);
   end;
 end;

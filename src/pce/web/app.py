@@ -257,7 +257,7 @@ def key_to_test(typed: str) -> str:
 def test_key(form: KeyTest) -> dict:
     problem = llm.check_key(key_to_test(form.key), form.model)
     if problem:
-        return {"ok": False, "message": f"Not accepted: {problem}."}
+        return {"ok": False, "message": f"The test failed: {problem}."}
     return {"ok": True, "message": f"The key works and may use {form.model}."}
 
 

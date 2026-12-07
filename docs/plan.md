@@ -53,6 +53,14 @@ Fixed after reading the brief again (7 Dec):
 - `.env.example` had made-up folder paths. Copied as it was, those paths won over the pop-up and the app never got past setup. Its values are now empty, with examples in comments, which is also what the checklist asks for.
 - The brief says the setup endpoint works only until the first run is complete. The first-run save and the Settings save are now two endpoints, each refusing at the wrong time.
 
+## Found while building Phase 5
+
+- The PyInstaller folder is about 50 MB and the installer about 25 MB. PyInstaller 6 puts libraries in `_internal\`, so the pages and prompts go there as data, and the spec copies the sample next to the program, where `settings.sample_dir()` looks.
+- The built app was run with Python taken off the PATH and only Windows folders left: the pop-up, a wrong key (rejected by Test key), the right key, the sample and one real answer for 200002 (0.0054 USD) all worked. It only wrote to its data folder.
+- A silent install and uninstall on this PC: the program folder, the read-only sample and the Start menu shortcuts were all removed, and the data folder was kept, because the uninstall question defaults to No.
+- Inno Setup was already installed per user here, in `%LOCALAPPDATA%\Programs`, not in Program Files. The release workflow installs it on the GitHub runner with Chocolatey.
+- Still to do by hand: the clean machine test (a PC or VM with no Python), and seeing the uninstall question once with the normal, non-silent uninstaller.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.
