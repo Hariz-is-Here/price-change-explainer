@@ -137,13 +137,43 @@ function reloadButton(button) {
   const status = document.getElementById("reload-status");
   button.addEventListener("click", async () => {
     button.disabled = true;
-    show(status, "Reading the files again...");
+    show(status, "Reading and cleaning the files, this takes a few seconds...");
     await post("/api/reload");
     window.location.reload();
   });
 }
 
+function openItem(hash) {
+  const target = hash ? document.getElementById(hash.slice(1)) : null;
+  if (target && target.tagName === "DETAILS") {
+    target.open = true;
+  }
+}
+
+function printView() {
+  let closed = [];
+  window.addEventListener("beforeprint", () => {
+    closed = Array.from(document.querySelectorAll("details:not([open]):not(.item)"));
+    closed.forEach((details) => { details.open = true; });
+  });
+  window.addEventListener("afterprint", () => {
+    closed.forEach((details) => { details.open = false; });
+  });
+  const button = document.getElementById("print");
+  if (button) {
+    button.addEventListener("click", () => window.print());
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  printView();
+  openItem(window.location.hash);
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#item-"]');
+    if (link) {
+      openItem(link.hash);
+    }
+  });
   const setup = document.getElementById("setup");
   if (setup) {
     setupPage(setup);

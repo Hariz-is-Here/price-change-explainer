@@ -9,7 +9,7 @@
     <span class="id">{{ e.id }}</span>
     {% if show_item %}<span>item {{ e.material }}</span>{% endif %}
     <span>{{ e.effective|day }}</span>
-    <span>{{ e.supplier_as_written }}</span>
+    <span class="who">{{ e.supplier_as_written }}</span>
     <span>{{ e.kind }}</span>
     <span class="num">
       {%- if e.price is none %}no price yet
@@ -20,8 +20,8 @@
   </div>
   <div class="line">
     {% if e.remark %}<q class="remark">{{ e.remark }}</q>{% else %}<span class="blank">blank remark, no reason recorded</span>{% endif %}
-    {% if e.no_reply_yet %}<span class="tag">no reply from the supplier yet</span>{% endif %}
-    {% if e.uncertain %}<span class="tag">ends with a question mark</span>{% endif %}
+    {% if e.no_reply_yet %}<span class="tag warn">no reply from the supplier yet</span>{% endif %}
+    {% if e.uncertain %}<span class="tag warn">ends with a question mark</span>{% endif %}
   </div>
   {% if e.id in flags %}
   <p class="flag">The AI flagged this remark: {{ flags[e.id].problem }}. {{ flags[e.id].note }}</p>
@@ -32,47 +32,83 @@
 {% endmacro %}
 
 {% block main %}
-<p><a href="/">&larr; All products</a></p>
-<h1>{{ c.product }} {{ c.description }}</h1>
-
-<div class="totals">
-  <div><span class="label">Last year</span><span class="big">{{ c.old_total }} MYR</span>
-    <span class="hint">old product BOM, {{ c.old_date|day }}</span></div>
-  <div><span class="label">This year</span><span class="big">{{ c.new_total }} MYR</span>
-    <span class="hint">SAP costing, {{ c.new_date|day }}</span></div>
-  <div><span class="label">Change</span><span class="big {{ updown(c.change) }}">{{ c.change|signed }} MYR</span>
-    <span class="hint">{{ c.change_pct|signed('%') }}</span></div>
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/">&larr; All products</a></p>
+    <h1>{{ c.product }} {{ c.description }}</h1>
+  </div>
+  <div class="tools">
+    <button type="button" id="print">Print</button>
+    <a class="button" href="/product/{{ c.product }}/excel">Download Excel</a>
+  </div>
 </div>
 
-<table class="causes">
-  <caption>Where the change comes from, in MYR</caption>
-  <thead><tr>{% for part, label, _ in PARTS %}{% if c.total(part) or part in ALWAYS_SHOWN %}<th scope="col" class="num">{{ label }}</th>{% endif %}{% endfor %}</tr></thead>
-  <tbody><tr>{% for part, label, _ in PARTS %}{% if c.total(part) or part in ALWAYS_SHOWN %}<td class="num">{{ c.total(part)|signed }}</td>{% endif %}{% endfor %}</tr></tbody>
-</table>
-{% if c.new_product_cost is not none %}
-<p class="hint">With last year's labour ({{ c.labour_rate|rate }}) and overhead ({{ c.overhead_rate|rate }}) rates,
-  the product cost goes from {{ c.old_product_cost }} to about {{ c.new_product_cost }} MYR.</p>
-{% endif %}
+{% set moved = status_counts.values()|sum %}
+<div class="cards">
+  <div class="card"><span class="label">Last year</span><span class="big">{{ c.old_total }} <small>MYR</small></span>
+    <span class="hint">old product BOM, {{ c.old_date|day }}</span></div>
+  <div class="card"><span class="label">This year</span><span class="big">{{ c.new_total }} <small>MYR</small></span>
+    <span class="hint">SAP costing, {{ c.new_date|day }}</span></div>
+  <div class="card"><span class="label">Change</span>
+    <span class="big {{ updown(c.change) }}">{{ c.change|signed }} <small>MYR</small></span>
+    <span class="hint">{{ c.change_pct|signed('%') }} on last year</span></div>
+  <div class="card"><span class="label">Supplier changes with a reason</span>
+    <span class="big">{{ status_counts["reason given"] }} of {{ moved }}</span>
+    <span class="hint">{% for status in STATUS_ORDER if status_counts[status] and status != "reason given" %}{{ status_counts[status] }} {{ status }}{{ ", " if not loop.last }}{% else %}{{ "every change has a reason" if moved else "no supplier price moved" }}{% endfor %}</span></div>
+</div>
 
-<section class="answer" aria-labelledby="answer-title">
-  <h2 id="answer-title">Why it changed</h2>
+<section class="panel" aria-labelledby="chart-title">
+  <h2 id="chart-title">What each item adds, in MYR</h2>
+  <p class="parts">
+    {% for part, label, _ in PARTS %}{% if c.total(part) or part in ALWAYS_SHOWN %}
+    <span class="part">{{ label|capitalize }} <strong class="{{ updown(c.total(part)) }}">{{ c.total(part)|signed }}</strong></span>
+    {% endif %}{% endfor %}
+  </p>
+  {% if chart %}
+  <ul class="chart">
+    {% for item, (x, width) in chart %}
+    <li>
+      <a class="chart-label" href="#item-{{ item.material }}">{{ item.material }} {{ item.description }}</a>
+      <svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+        <rect class="{{ updown(item.change) }}" x="{{ '%.2f'|format(x) }}" y="1" width="{{ '%.2f'|format(width) }}" height="8"></rect>
+        <line x1="{{ '%.2f'|format(chart_zero) }}" x2="{{ '%.2f'|format(chart_zero) }}" y1="0" y2="10" vector-effect="non-scaling-stroke"></line>
+      </svg>
+      <span class="num {{ updown(item.change) }}">{{ item.change|signed }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Red bars add cost, green bars save cost.{% if chart_rest %} {{ chart_rest|count("smaller item", "smaller items") }} in the list below.{% endif %}
+    {% if c.new_product_cost is not none %}With last year's labour ({{ c.labour_rate|rate }}) and overhead ({{ c.overhead_rate|rate }})
+    rates, the product cost goes from {{ c.old_product_cost }} to about {{ c.new_product_cost }} MYR.{% endif %}</p>
+  {% else %}
+  <p>No item changed.</p>
+  {% endif %}
+</section>
+
+<section class="panel answer" aria-labelledby="answer-title">
+  <div class="panel-head">
+    <h2 id="answer-title">Why it changed</h2>
+    {% if answer %}<button type="button" id="explain" data-product="{{ c.product }}">Ask again</button>{% endif %}
+  </div>
   {% if answer %}
-  <p class="hint">Answer by {{ saved.model }} on {{ saved.asked_at }}, checked against the files{% if saved.cost_usd %}, cost {{ saved.cost_usd }} USD{% endif %}.
-    <button type="button" id="explain" data-product="{{ c.product }}">Ask again</button></p>
-  <p>{{ answer.summary }}</p>
-  {% if answer.themes %}
-  <h3>Reasons the suppliers gave</h3>
+  <p class="hint">Answer by {{ saved.model }} on {{ saved.asked_at }}, checked against the files{% if saved.cost_usd %}, cost {{ saved.cost_usd }} USD{% endif %}.</p>
+  <p class="summary">{{ answer.summary }}</p>
   {% for theme in answer.themes %}
   <div class="theme">
-    <h4>{{ theme.title }}</h4>
+    <h3>{{ theme.title }}</h3>
     <p>{{ theme.explanation }}</p>
-    {% if theme.evidence_ids %}<ul class="evidence-list">{% for i in theme.evidence_ids if i in rows %}{{ evidence(rows[i], True) }}{% endfor %}</ul>{% endif %}
+    {% set quotes = theme.evidence_ids|select("in", rows)|list %}
+    {% if quotes %}
+    <details>
+      <summary>{{ quotes|length|count("quote", "quotes") }} from the suppliers, with file, sheet and row</summary>
+      <ul class="evidence-list">{% for i in quotes %}{{ evidence(rows[i], True) }}{% endfor %}</ul>
+    </details>
+    {% endif %}
   </div>
   {% endfor %}
-  {% endif %}
   {% if saved.checker_problems %}
-  <details>
-    <summary>The checker removed or replaced {{ saved.checker_problems|length }} things in the AI's answer</summary>
+  <details class="checker">
+    <summary>The checker removed or replaced {{ saved.checker_problems|length|count("thing", "things") }} in the AI's answer</summary>
     <ul>{% for problem in saved.checker_problems %}<li>{{ problem }}</li>{% endfor %}</ul>
   </details>
   {% endif %}
@@ -87,67 +123,109 @@
   <p class="status" id="explain-status" role="status"></p>
 </section>
 
-<h2>Items that changed</h2>
-{% for item in changed %}
-<div class="item">
-  <h3>{{ item.material }} {{ item.description }}
-    <span class="{{ updown(item.change) }}">{{ item.change|signed }} MYR</span>
-    {% if item.share_of_change is not none %}<span class="hint">{{ item.share_of_change|signed('%') }} of the change</span>{% endif %}
-  </h3>
-  <p class="hint">{{ item.old_value }} &rarr; {{ item.new_value }} MYR, {{ item.status }}.
-    {% for part, label, _ in PARTS[:-1] %}{% if item[part] %}{{ label|capitalize }} {{ item[part]|signed }}. {% endif %}{% endfor %}</p>
-  {% if item.material in words %}<p>{{ words[item.material] }}</p>{% endif %}
-  {% for s in item.suppliers %}
-  {% set r = reasons.get((item.material, s.vendor)) %}
-  <h4>{{ s.vendor_name }}
-    {% if s.old and s.new %}<span class="hint">{{ s.old.price }} {{ s.old.currency }} &rarr; {{ s.new.price }} {{ s.new.currency }}</span>{% endif %}
-    <span class="tag">{{ r.status if r else s.reason_status }}</span>
-  </h4>
-  {% if r and r.status != r.compare_status %}
-  <p class="flag">The AI flagged the remark, so this no longer counts as {{ r.compare_status }}.</p>
-  {% endif %}
-  {% if s.evidence %}<ul class="evidence-list">{% for e in s.evidence %}{{ evidence(e) }}{% endfor %}</ul>{% endif %}
-  {% endfor %}
-  {% for note in item.notes %}<p class="hint">Note: {{ note }}</p>{% endfor %}
-  <p class="source">Last year: {{ item.old_source or "not in last year's BOM" }}. This year: {{ item.new_source or "not in SAP's costing" }}.</p>
-</div>
-{% else %}
-<p>No item changed.</p>
-{% endfor %}
-
-{% if same %}
-<details>
-  <summary>{{ same|length }} items did not change</summary>
-  <ul>{% for item in same %}<li>{{ item.material }} {{ item.description }}, {{ item.new_value }} MYR</li>{% endfor %}</ul>
-</details>
-{% endif %}
-
-{% if c.rates %}
-<h2>Exchange rates</h2>
-<table>
-  <thead><tr><th scope="col">Currency</th><th scope="col" class="num">Last year</th><th scope="col" class="num">This year</th><th scope="col">From</th></tr></thead>
-  <tbody>
-    {% for rate in c.rates %}
-    <tr><td>{{ rate.currency }}</td><td class="num">{{ rate.old_rate if rate.old_rate is not none else "" }}</td>
-      <td class="num">{{ rate.new_rate if rate.new_rate is not none else "" }}</td>
-      <td class="source">{{ rate.old_source or "" }}{% if rate.new_source %}; {{ rate.new_source }}{% endif %}</td></tr>
+{% if attention %}
+<section class="panel attention" aria-labelledby="attention-title">
+  <h2 id="attention-title">Needs a closer look</h2>
+  <p class="hint">For these items, some supplier price changes have no clear reason in the price lists. They are
+    reported as they are, never guessed. "Unexplained" means the price moved but the price list has no row for it.</p>
+  <ul class="plain-list attention-list">
+    {% for item, groups in attention %}
+    <li><a href="#item-{{ item.material }}">{{ item.material }} {{ item.description }}</a>
+      <span class="who-list">{% for status, names in groups %}<span class="tag {{ status|look }}">{{ status }}</span> {{ names|join(", ") }}{{ "; " if not loop.last }}{% endfor %}</span></li>
     {% endfor %}
-  </tbody>
-</table>
+  </ul>
+</section>
 {% endif %}
 
-<h2>Next year</h2>
-{% if answer %}<p>{{ answer.outlook.explanation }}</p>{% endif %}
-{% if upcoming %}
-<p class="hint">If the confirmed quotes apply, material cost changes by {{ c.upcoming_effect|signed }} MYR at today's
-  exchange rates.{% if c.quotes_waiting %} {{ c.quotes_waiting }} of the quotes have no reply from the supplier yet.{% endif %}</p>
-<ul class="evidence-list">{% for e in upcoming %}{{ evidence(e, True) }}{% endfor %}</ul>
-{% else %}
-<p>There are no quotes dated after this year's costing.</p>
+<section aria-labelledby="items-title">
+  <h2 id="items-title">Items that changed</h2>
+  <p class="hint">Largest change first. Open an item to see each supplier's price, remark and where it comes from.</p>
+  {% for item in changed %}
+  <details class="item" id="item-{{ item.material }}">
+    <summary>
+      <span class="item-name">{{ item.material }} {{ item.description }}</span>
+      <span class="item-tags">{% for status in STATUS_ORDER if statuses[item.material][status] %}<span class="tag {{ status|look }}">{{ status }}: {{ statuses[item.material][status] }}</span>{% endfor %}</span>
+      <span class="num {{ updown(item.change) }}">{{ item.change|signed }} MYR</span>
+      <span class="num share">{% if item.share_of_change is not none %}{{ item.share_of_change|signed('%') }}{% endif %}</span>
+    </summary>
+    <div class="item-body">
+      <p class="hint">{{ item.old_value }} &rarr; {{ item.new_value }} MYR, {{ item.status }}.
+        {% for part, label, _ in PARTS[:-1] %}{% if item[part] %}{{ label|capitalize }} {{ item[part]|signed }}. {% endif %}{% endfor %}
+        {% if item.share_of_change is not none %}{{ item.share_of_change|signed('%') }} of the product's change.{% endif %}</p>
+      {% if item.material in words %}<p class="ai-words">{{ words[item.material] }}</p>{% endif %}
+      {% for s in item.suppliers %}
+      {% set r = reasons.get((item.material, s.vendor)) %}
+      {% set status = r.status if r else s.reason_status %}
+      <div class="supplier">
+        <h3>{{ s.vendor_name }}
+          {% if s.old and s.new %}<span class="hint">{{ s.old.price }} {{ s.old.currency }} &rarr; {{ s.new.price }} {{ s.new.currency }}</span>{% endif %}
+          <span class="tag {{ status|look }}">{{ status }}</span>
+        </h3>
+        {% if r and r.status != r.compare_status %}
+        <p class="flag">The AI flagged the remark, so this no longer counts as {{ r.compare_status }}.</p>
+        {% endif %}
+        {% if s.evidence %}<ul class="evidence-list">{% for e in s.evidence %}{{ evidence(e) }}{% endfor %}</ul>{% endif %}
+      </div>
+      {% endfor %}
+      {% for note in item.notes %}<p class="hint">Note: {{ note }}</p>{% endfor %}
+      <p class="source">Last year: {{ item.old_source or "not in last year's BOM" }}. This year: {{ item.new_source or "not in SAP's costing" }}.</p>
+    </div>
+  </details>
+  {% else %}
+  <p>No item changed.</p>
+  {% endfor %}
+
+  {% if same %}
+  <details class="item quiet">
+    <summary><span class="item-name">{{ same|length|count("item did not change", "items did not change") }}</span></summary>
+    <div class="item-body">
+      <ul>{% for item in same %}<li>{{ item.material }} {{ item.description }}, {{ item.new_value }} MYR</li>{% endfor %}</ul>
+    </div>
+  </details>
+  {% endif %}
+</section>
+
+<div class="two-col">
+{% if c.rates %}
+<section class="panel" aria-labelledby="rates-title">
+  <h2 id="rates-title">Exchange rates</h2>
+  <table>
+    <thead><tr><th scope="col">Currency</th><th scope="col" class="num">Last year</th><th scope="col" class="num">This year</th></tr></thead>
+    <tbody>
+      {% for rate in c.rates %}
+      <tr><td>{{ rate.currency }}</td><td class="num">{{ rate.old_rate if rate.old_rate is not none else "" }}</td>
+        <td class="num">{{ rate.new_rate if rate.new_rate is not none else "" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <details>
+    <summary>Where the rates come from</summary>
+    <ul class="plain-list source">{% for rate in c.rates %}<li>{{ rate.currency }}: {{ rate.old_source or "" }}{% if rate.new_source %}; {{ rate.new_source }}{% endif %}</li>{% endfor %}</ul>
+  </details>
+</section>
 {% endif %}
+
+<section class="panel" aria-labelledby="next-title">
+  <h2 id="next-title">Next year</h2>
+  {% if answer %}<p>{{ answer.outlook.explanation }}</p>{% endif %}
+  {% if upcoming %}
+  <p class="hint">If the confirmed quotes apply, material cost changes by
+    <strong class="{{ updown(c.upcoming_effect) }}">{{ c.upcoming_effect|signed }} MYR</strong> at today's exchange rates.
+    {% if c.quotes_waiting %}{{ c.quotes_waiting|count("quote has", "quotes have") }} no reply from the supplier yet.{% endif %}</p>
+  <details>
+    <summary>{{ upcoming|length|count("quote", "quotes") }} dated after this year's costing</summary>
+    <ul class="evidence-list">{% for e in upcoming %}{{ evidence(e, True) }}{% endfor %}</ul>
+  </details>
+  {% else %}
+  <p>There are no quotes dated after this year's costing.</p>
+  {% endif %}
+</section>
+</div>
 
 {% if other_flags %}
-<h2>Other remarks the AI flagged</h2>
-<ul class="evidence-list">{% for e in other_flags %}{{ evidence(e, True) }}{% endfor %}</ul>
+<section class="panel" aria-labelledby="flags-title">
+  <h2 id="flags-title">Other remarks the AI flagged</h2>
+  <ul class="evidence-list">{% for e in other_flags %}{{ evidence(e, True) }}{% endfor %}</ul>
+</section>
 {% endif %}
 {% endblock %}

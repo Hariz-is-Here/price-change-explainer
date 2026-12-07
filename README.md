@@ -19,7 +19,7 @@ Work in progress (capstone build, December 2026). The cleaning, the comparison, 
 2. Run it. The installer isn't signed, so Windows may say it protected your PC. Click **More info**, then **Run anyway**. It installs just for you and needs no admin rights.
 3. Open **Price Change Explainer** from the Start menu. A black window opens with the app, and your browser opens on it. Closing that window stops the app.
 4. The first time, paste your OpenAI API key and press **Test key**, then choose the two folders or press **Use sample data**, and press **Save and start**.
-5. Choose a product and read why its price changed.
+5. Choose a product and read why its price changed. **Print** or **Download Excel** to pass the answer on. The **Files** page shows how your files were read and cleaned.
 
 The key is yours, and your OpenAI account pays for each answer (about 0.005 USD per product). Your settings, saved answers and run log stay in `%APPDATA%\PriceChangeExplainer`. To uninstall, use Windows Settings, Apps. It asks whether to remove that folder too, and the default is No.
 

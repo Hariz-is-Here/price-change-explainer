@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ "First-time setup" if first_run else "Settings" }}{% endblock %}
-{% block nav %}{% if not first_run %}<a href="/">Back to the products</a>{% endif %}{% endblock %}
+{% block nav %}{% if not first_run %}{{ super() }}{% endif %}{% endblock %}
 {% block main %}
 <div class="backdrop">
 <section class="dialog" id="setup" role="dialog" aria-labelledby="setup-title"

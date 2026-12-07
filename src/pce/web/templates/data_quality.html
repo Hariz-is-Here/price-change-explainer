@@ -2,31 +2,33 @@
 {% block title %}Data quality{% endblock %}
 {% block main %}
 <h1>Data quality</h1>
-<p>Everything odd found while reading the files. Nothing is fixed quietly: each line says what was found and where.</p>
-<p>{{ counts.error or 0 }} errors, {{ counts.warning or 0 }} warnings, {{ counts.info or 0 }} notes.</p>
+<p class="lead">Everything odd found while reading the files. Nothing is fixed quietly: each line says what was found
+  and where. Which files were read, and how, is on the <a href="/files">Files</a> page.</p>
 
-<h2>What was found</h2>
+<div class="cards">
+  <div class="card"><span class="label">Errors</span><span class="big {{ 'up' if counts.error }}">{{ counts.error or 0 }}</span>
+    <span class="hint">a file is missing or can't be read</span></div>
+  <div class="card"><span class="label">Warnings</span><span class="big">{{ counts.warning or 0 }}</span>
+    <span class="hint">the files disagree or a name doesn't match</span></div>
+  <div class="card"><span class="label">Notes</span><span class="big">{{ counts.info or 0 }}</span>
+    <span class="hint">a choice the code made, and why</span></div>
+</div>
+
 {% if data.issues %}
+<div class="panel flush">
 <table>
+  <caption class="sr-only">What was found</caption>
   <thead><tr><th scope="col">Level</th><th scope="col">Check</th><th scope="col">What was found</th><th scope="col">Where</th></tr></thead>
   <tbody>
     {% for issue in data.issues %}
-    <tr class="{{ issue.severity }}"><td>{{ issue.severity }}</td><td>{{ issue.check }}</td><td>{{ issue.message }}</td>
+    <tr><td><span class="tag {{ issue.severity|look }}">{{ "note" if issue.severity == "info" else issue.severity }}</span></td>
+      <td>{{ issue.check|replace("_", " ") }}</td><td>{{ issue.message }}</td>
       <td class="source">{{ issue.source or "" }}</td></tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}
 <p>Nothing odd was found.</p>
 {% endif %}
-
-<h2>Files read</h2>
-<table>
-  <thead><tr><th scope="col">File</th><th scope="col">Kind</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead>
-  <tbody>
-    {% for f in data.files %}
-    <tr><td>{{ f.file }}</td><td>{{ f.kind }}</td><td>{{ f.status }}</td><td>{{ f.detail }}</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
 {% endblock %}
