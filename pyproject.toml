@@ -13,6 +13,9 @@ authors = [{ name = "Muhammad Hariz Bin Zulkarnain" }]
 dependencies = [
     "fastapi==0.165.2",
     "uvicorn==0.55.0",
+    "openpyxl==3.1.5",
+    # openpyxl uses defusedxml when it is installed, so a booby-trapped spreadsheet cannot attack the XML parser.
+    "defusedxml==0.7.1",
 ]
 
 [project.optional-dependencies]
@@ -32,3 +35,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]  # so tests can import make_files.py
