@@ -204,7 +204,7 @@ def test_user_message_is_valid_json_after_the_first_lines(source_folders):
 def openai_response(**changes):
     text_part = SimpleNamespace(type="output_text", text='{"summary": "x"}')
     response = SimpleNamespace(
-        model="gpt-6.2-sol-2026-11-20", status="completed", incomplete_details=None, error=None,
+        model="gpt-6-luna-2026-11-20", status="completed", incomplete_details=None, error=None,
         usage=SimpleNamespace(input_tokens=5000, output_tokens=800),
         output=[SimpleNamespace(type="message", content=[text_part])], output_text='{"summary": "x"}')
     for key, value in changes.items():
@@ -215,7 +215,7 @@ def openai_response(**changes):
 def test_reply_from_an_openai_response():
     reply = llm.reply_from(openai_response(), 2.0)
     assert (reply.text, reply.model, reply.input_tokens, reply.output_tokens) == (
-        '{"summary": "x"}', "gpt-6.2-sol-2026-11-20", 5000, 800)
+        '{"summary": "x"}', "gpt-6-luna-2026-11-20", 5000, 800)
 
     refusal = SimpleNamespace(type="message", content=[SimpleNamespace(type="refusal", refusal="No.")])
     assert llm.reply_from(openai_response(output=[refusal], output_text=""), 1).error == "the model declined to answer"
@@ -234,7 +234,7 @@ def test_error_text_never_echoes_the_key():
 
 
 def test_cost():
-    assert str(llm.cost_usd("gpt-6.2-sol-2026-11-20", 1_000_000, 100_000)) == "3.000000"
+    assert str(llm.cost_usd("gpt-5.6-luna-2026-11-20", 1_000_000, 100_000)) == "0.320000"
     assert str(llm.cost_usd("gpt-6-luna", 10_000, 2_000)) == "0.002000"
     assert llm.cost_usd("some-other-model", 10, 10) is None
 

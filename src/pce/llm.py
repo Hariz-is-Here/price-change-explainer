@@ -20,10 +20,10 @@ from openai import OpenAI
 from pce.explain import Explanation, Reply
 
 DEFAULT_MODEL = "gpt-6-luna"
-COMPARISON_MODEL = "gpt-6.2-sol"
+COMPARISON_MODEL = "gpt-5.6-luna"
 PRICES_USD_PER_MILLION = {
-    "gpt-6.2-sol": (Decimal("2.00"), Decimal("10.00")),
     "gpt-6-luna": (Decimal("0.10"), Decimal("0.50")),
+    "gpt-5.6-luna": (Decimal("0.20"), Decimal("1.20")),
 }
 PRICES_CHECKED = "7 Dec 2026 on developers.openai.com/api/docs/pricing (input, output per million tokens)"
 EFFORT = "medium"
@@ -97,7 +97,7 @@ def error_text(error: openai.OpenAIError) -> str:
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> Decimal | None:
     """What one request cost, from the price list above. None for a model that isn't in it.
-    The model OpenAI names in its answer can carry a date (gpt-6.2-sol-2026-11-20), so that counts too."""
+    The model OpenAI names in its answer can carry a date (gpt-6-luna-2026-11-20), so that counts too."""
     for name, (input_price, output_price) in PRICES_USD_PER_MILLION.items():
         if model == name or model.startswith(name + "-"):
             total = (input_tokens * input_price + output_tokens * output_price) / 1_000_000

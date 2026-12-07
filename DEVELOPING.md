@@ -72,7 +72,7 @@ Put your OpenAI key in `.env` on the `OPENAI_API_KEY=` line. `python -m pce` rea
 .\.venv\Scripts\python.exe -m pce explain --exports "..\Capstone1\exports" --company "..\Capstone1\company_files" --product 200001
 ```
 
-`--product` has to be given, so you never pay for more products than you meant to. `--model gpt-6.2-sol` uses the stronger and more expensive model we compare against. `--no-ai` skips the AI and answers from code alone, which costs nothing.
+`--product` has to be given, so you never pay for more products than you meant to. `--model gpt-5.6-luna` uses the model we compare against. `--no-ai` skips the AI and answers from code alone, which costs nothing.
 
 What happens for each product:
 
@@ -83,7 +83,7 @@ What happens for each product:
 
 The quote and the file, sheet and row next to each ID are looked up in the comparison, so they always come from the files and never from the AI. It writes `out\explain\<product>.json` (the checked answer, the raw answer and what the checker removed) and adds a line to `logs\runs.jsonl` with tokens and cost.
 
-About 12,000 to 16,000 tokens go in per product. At the prices on 7 Dec 2026 that's well under 0.01 USD per product on gpt-6-luna (the default) and about 0.08 USD on gpt-6.2-sol. The prices are in `src/pce/llm.py`.
+About 12,000 to 16,000 tokens go in per product. At the prices on 7 Dec 2026 that's about 0.005 USD per product on gpt-6-luna (the default) and about 0.01 USD on gpt-5.6-luna. The prices are in `src/pce/llm.py`.
 
 ## Tests
 

@@ -26,11 +26,11 @@ Counts are for the 8 products we build on, not the holdout ones.
 
 ## Found while building Phase 3
 
-- The AI provider is OpenAI, not Claude as first planned, because the key comes from an organisation's OpenAI account. The main model is gpt-6-luna, which is cheap enough to run on every product. The one to compare against is gpt-6.2-sol, about 20 times more expensive. Prices were checked on OpenAI's pricing page on 7 Dec 2026.
+- The AI provider is OpenAI, not Claude as first planned, because the key comes from an organisation's OpenAI account. The main model is gpt-6-luna, which is cheap enough to run on every product. Prices were checked on OpenAI's pricing page on 7 Dec 2026.
 - The facts for one dev product are 38,000 to 52,000 characters, so roughly 12,000 to 16,000 tokens go in per answer.
 - The checker can catch IDs that don't exist or belong to another item, a 2027 quote used as a reason, a blank remark used as a reason, and numbers that aren't in the facts. It can't tell whether the AI's words really match the remark it cites. The evaluation checks that by hand.
 - Some dev remarks need reading, not code. A EUR supplier writes "usd stronger, price adjusted", one row says "No change ?", and 100009 has "supplier said cost up" on a price decrease. The prompt asks the AI to flag remarks like these.
-- The organisation's key can only use gpt-6-luna, gpt-5.6-luna and gpt-4.1-mini. So gpt-6.2-sol can't be the model we compare against, and another one has to be picked for the evaluation.
+- The organisation's key can only use gpt-6-luna, gpt-5.6-luna and gpt-4.1-mini. So gpt-6.2-sol (the first pick to compare against) is out. The evaluation compares gpt-6-luna with gpt-5.6-luna, the generation before it, which costs twice as much per input token and 2.4 times per output token.
 
 First real runs on the 8 dev products, gpt-6-luna, 7 Dec:
 
