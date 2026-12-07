@@ -39,9 +39,21 @@ Start the app. It opens in your browser at http://127.0.0.1:8765 (or another fre
 .\.venv\Scripts\python.exe -m pce
 ```
 
+## Clean the data
+
+The clean step reads every SAP export and company file, checks them and writes clean tables to `out\clean\`: one CSV per table, plus `data_quality.csv` (everything odd it found, with file, sheet and row) and `files_read.csv` (every file and how its lines were counted). The source folders are only read, never changed. `out\` is in `.gitignore` because it holds company data.
+
+```powershell
+.\.venv\Scripts\python.exe -m pce clean --exports "..\Capstone1\exports" --company "..\Capstone1\company_files"
+```
+
+The folders can also come from the `EXPORTS_DIR` and `COMPANY_FILES_DIR` environment variables.
+
+On the real data the summary should say `214 of 214 match SAP`. That line means every SAP unit cost was worked out again from the files, so the readers understood the files the same way SAP did. If it drops, look at `unit_cost_check.csv` and `data_quality.csv`. The command returns 1 when there are errors, so a script can notice.
+
 ## Tests
 
-The tests never call the AI service, so they cost nothing.
+The tests never call the AI service, so they cost nothing. They also never read the company's files. `tests/make_files.py` builds small made-up files in the same layouts.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
@@ -90,5 +102,14 @@ The installer is never committed. It goes on the GitHub Release page.
 | The web pages | `src/pce/web/` |
 | The installer | `installer/pce.spec` and `installer/setup.iss` |
 | Products kept unseen for evaluation | `eval/holdout.txt` |
+| Reading the SAP downloads | `src/pce/readers/sap_reports.py` and `se16.py` |
+| Reading the Excel files | `src/pce/readers/old_bom.py` and `price_lists.py` (column names they accept are at the top) |
+| Dates, prices and SAP numbers | `src/pce/readers/common.py` |
+| Matching supplier names to SAP vendors | `src/pce/matching.py` |
+| How SAP's unit cost is worked out | `src/pce/costing.py` |
+| Checks across files and the clean tables | `src/pce/clean.py` |
+| Which files are refused (type, size, macros) | `src/pce/safety.py` |
+| The command line | `src/pce/cli.py` |
+| Made-up files for the tests | `tests/make_files.py` |
 
-More rows get added as the cleaning, comparison and AI parts are built.
+More rows get added as the comparison and AI parts are built.
