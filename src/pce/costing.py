@@ -26,13 +26,19 @@ UNIT_TOLERANCE = Decimal("0.000006")  # SAP shows unit costs with 5 decimals
 EntriesByKey = dict[tuple[str, str], list[PriceEntry]]  # (item, SAP vendor) -> price list rows
 
 
-def fx_rate(rates: list[FxRate], currency: str, day: date) -> Decimal | None:
-    """MYR for 1 unit of the currency, using the newest rate on or before the day."""
-    if currency == HOME_CURRENCY:
-        return Decimal(1)
+def fx_rate_row(rates: list[FxRate], currency: str, day: date) -> FxRate | None:
+    """The TCURR row SAP uses for a currency on a day: the newest one on or before the day."""
     usable = [r for r in rates
               if r.from_currency == currency and r.to_currency == HOME_CURRENCY and r.valid_from <= day]
-    return max(usable, key=lambda r: r.valid_from).rate if usable else None
+    return max(usable, key=lambda r: r.valid_from, default=None)
+
+
+def fx_rate(rates: list[FxRate], currency: str, day: date) -> Decimal | None:
+    """MYR for 1 unit of the currency on a day."""
+    if currency == HOME_CURRENCY:
+        return Decimal(1)
+    row = fx_rate_row(rates, currency, day)
+    return row.rate if row else None
 
 
 def price_on(entries: list[PriceEntry], day: date) -> PriceEntry | None:
@@ -50,6 +56,24 @@ def agrees_with_sap(entry: PriceEntry, condition: PriceCondition) -> bool:
         return False
     per = entry.per or condition.per
     return abs(entry.price / per - condition.price / condition.per) <= SAP_ROUNDING / condition.per
+
+
+def sap_disagreement(entry: PriceEntry, conditions: list[PriceCondition]) -> tuple[str, PriceCondition | None] | None:
+    """How SAP differs from one price list row on the row's date. None when they agree.
+
+    conditions: SAP's prices for the same item and vendor. The answer is one of
+      ("no_sap_price_on_date", None)   SAP has no price for that date
+      ("sap_price_differs", c)         SAP changed the price on the same date, but to another price
+      ("change_not_in_sap", c)         SAP never got this change and kept its older price c
+    """
+    condition = next((c for c in conditions if c.valid_on(entry.effective)), None)
+    if condition is None:
+        return "no_sap_price_on_date", None
+    if agrees_with_sap(entry, condition):
+        return None
+    if condition.valid_from == entry.effective:
+        return "sap_price_differs", condition
+    return "change_not_in_sap", condition
 
 
 @dataclass(frozen=True)

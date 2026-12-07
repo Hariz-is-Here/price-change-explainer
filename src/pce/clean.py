@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from pce.costing import EntriesByKey, UnitCostCheck, agrees_with_sap, check_unit_costs, price_on
+from pce.costing import EntriesByKey, UnitCostCheck, check_unit_costs, price_on, sap_disagreement
 from pce.matching import SupplierMatch, SupplierMatcher
 from pce.readers.common import Issue, Source
 from pce.readers.old_bom import OldBom, read_old_bom
@@ -77,6 +77,11 @@ class CleanData:
     def vendor_of(self, supplier_raw: str) -> str | None:
         match = self.matches.get(supplier_raw)
         return match.vendor if match else None
+
+    def sap_prices(self, material: str, vendor: str) -> list[PriceCondition]:
+        """SAP's price conditions for one item from one vendor, oldest first."""
+        return sorted((c for c in self.conditions if c.material == material and c.vendor == vendor),
+                      key=lambda c: c.valid_from)
 
 
 # ---------- Loading ----------
@@ -264,36 +269,29 @@ def _check_history_against_sap(data: CleanData) -> None:
     """
     if not data.conditions or data.costing_date is None:
         return
-    by_pair: dict[tuple[str, str], list[PriceCondition]] = defaultdict(list)
-    for condition in data.conditions:
-        by_pair[(condition.material, condition.vendor)].append(condition)
     for (material, vendor), entries in data.entries_by_key.items():
-        conditions = by_pair.get((material, vendor))
+        conditions = data.sap_prices(material, vendor)
         if not conditions:
             continue  # already reported as no_sap_price
         for entry in entries:
             if entry.pending or entry.effective > data.costing_date:
                 continue
-            condition = next((c for c in conditions if c.valid_on(entry.effective)), None)
-            if condition is None:
-                data.issues.append(Issue(
-                    "warning", "no_sap_price_on_date",
-                    f"item {material}, vendor {vendor}: price list has {entry.price} {entry.currency} from "
-                    f"{entry.effective}, SAP has no price for that date", entry.source))
-            elif agrees_with_sap(entry, condition):
+            found = sap_disagreement(entry, conditions)
+            if found is None:
                 continue
-            elif condition.valid_from == entry.effective:
-                data.issues.append(Issue(
-                    "warning", "sap_price_differs",
-                    f"item {material}, vendor {vendor}, from {entry.effective}: price list says {entry.price} "
-                    f"{entry.currency}, SAP says {condition.price} {condition.currency} per {condition.per} "
-                    f"({condition.source})", entry.source))
+            check, condition = found
+            if condition is None:
+                message = (f"item {material}, vendor {vendor}: price list has {entry.price} {entry.currency} from "
+                           f"{entry.effective}, SAP has no price for that date")
+            elif check == "sap_price_differs":
+                message = (f"item {material}, vendor {vendor}, from {entry.effective}: price list says {entry.price} "
+                           f"{entry.currency}, SAP says {condition.price} {condition.currency} per {condition.per} "
+                           f"({condition.source})")
             else:
-                data.issues.append(Issue(
-                    "warning", "change_not_in_sap",
-                    f"item {material}, vendor {vendor}: price list changes to {entry.price} {entry.currency} on "
-                    f"{entry.effective}, SAP still had {condition.price} {condition.currency} per {condition.per} "
-                    f"from {condition.valid_from} ({condition.source})", entry.source))
+                message = (f"item {material}, vendor {vendor}: price list changes to {entry.price} {entry.currency} "
+                           f"on {entry.effective}, SAP still had {condition.price} {condition.currency} per "
+                           f"{condition.per} from {condition.valid_from} ({condition.source})")
+            data.issues.append(Issue("warning", check, message, entry.source))
         dates = {entry.effective for entry in entries}
         for condition in conditions:
             if condition.valid_from not in dates and condition.valid_from <= data.costing_date:
@@ -339,14 +337,15 @@ def _cell(value: object) -> str:
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
-def _src(source: Source | None) -> list:
+def source_cells(source: Source | None) -> list:
     return [source.file, source.sheet, source.row] if source else ["", "", ""]
 
 
-_SRC = ["source_file", "source_sheet", "source_row"]
+SOURCE_COLUMNS = ["source_file", "source_sheet", "source_row"]
 
 
-def _write(path: Path, header: list[str], rows: list[list]) -> Path:
+def write_csv(path: Path, header: list[str], rows: list[list]) -> Path:
+    """Write one table as CSV (UTF-8 with BOM so Excel shows accents and Malay text correctly)."""
     with path.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle)
         writer.writerow(header)
@@ -358,64 +357,64 @@ def write_clean_files(data: CleanData, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     match = lambda raw: data.matches.get(raw, SupplierMatch(None, "", 0))  # noqa: E731
     written = [
-        _write(out_dir / "sap_bom.csv",
+        write_csv(out_dir / "sap_bom.csv",
                ["product", "product_description", "item_no", "material", "material_description", "qty", "uom",
-                "valid_from"] + _SRC,
+                "valid_from"] + SOURCE_COLUMNS,
                [[b.product, b.product_description, b.item_no, b.material, b.material_description, b.qty, b.uom,
-                 b.valid_from] + _src(b.source) for b in data.bom]),
-        _write(out_dir / "sap_costed_bom.csv",
+                 b.valid_from] + source_cells(b.source) for b in data.bom]),
+        write_csv(out_dir / "sap_costed_bom.csv",
                ["product", "product_description", "item_no", "material", "material_description", "qty", "uom",
-                "unit_cost", "value", "currency"] + _SRC,
+                "unit_cost", "value", "currency"] + SOURCE_COLUMNS,
                [[c.product, c.product_description, c.item_no, c.material, c.material_description, c.qty, c.uom,
-                 c.unit_cost, c.value, c.currency] + _src(c.source) for c in data.costed]),
-        _write(out_dir / "sap_material_cost_totals.csv", ["product", "material_cost", "currency", "costing_date"] + _SRC,
-               [[p, t[0], t[1], data.costing_date] + _src(t[2]) for p, t in sorted(data.sap_totals.items())]),
-        _write(out_dir / "sap_price_conditions.csv",
+                 c.unit_cost, c.value, c.currency] + source_cells(c.source) for c in data.costed]),
+        write_csv(out_dir / "sap_material_cost_totals.csv", ["product", "material_cost", "currency", "costing_date"] + SOURCE_COLUMNS,
+               [[p, t[0], t[1], data.costing_date] + source_cells(t[2]) for p, t in sorted(data.sap_totals.items())]),
+        write_csv(out_dir / "sap_price_conditions.csv",
                ["vendor", "vendor_name", "material", "material_description", "price", "currency", "per", "uom",
-                "valid_from", "valid_to", "change_pct"] + _SRC,
+                "valid_from", "valid_to", "change_pct"] + SOURCE_COLUMNS,
                [[c.vendor, c.vendor_name, c.material, c.material_description, c.price, c.currency, c.per, c.uom,
-                 c.valid_from, c.valid_to, c.change_pct] + _src(c.source) for c in data.conditions]),
-        _write(out_dir / "vendors.csv", ["vendor", "name", "country", "city", "currency"] + _SRC,
-               [[v.vendor, v.name, v.country, v.city, v.currency] + _src(v.source) for v in data.vendors.values()]),
-        _write(out_dir / "materials.csv", ["material", "type", "group", "description", "uom"] + _SRC,
-               [[m.material, m.material_type, m.group, m.description, m.uom] + _src(m.source)
+                 c.valid_from, c.valid_to, c.change_pct] + source_cells(c.source) for c in data.conditions]),
+        write_csv(out_dir / "vendors.csv", ["vendor", "name", "country", "city", "currency"] + SOURCE_COLUMNS,
+               [[v.vendor, v.name, v.country, v.city, v.currency] + source_cells(v.source) for v in data.vendors.values()]),
+        write_csv(out_dir / "materials.csv", ["material", "type", "group", "description", "uom"] + SOURCE_COLUMNS,
+               [[m.material, m.material_type, m.group, m.description, m.uom] + source_cells(m.source)
                 for m in data.materials.values()]),
-        _write(out_dir / "fx_rates.csv", ["from_currency", "to_currency", "valid_from", "rate"] + _SRC,
-               [[r.from_currency, r.to_currency, r.valid_from, r.rate] + _src(r.source) for r in data.fx_rates]),
-        _write(out_dir / "old_bom_items.csv",
+        write_csv(out_dir / "fx_rates.csv", ["from_currency", "to_currency", "valid_from", "rate"] + SOURCE_COLUMNS,
+               [[r.from_currency, r.to_currency, r.valid_from, r.rate] + source_cells(r.source) for r in data.fx_rates]),
+        write_csv(out_dir / "old_bom_items.csv",
                ["product", "item_no", "material", "description", "category", "qty", "uom", "unit_cost",
-                "ext_cost"] + _SRC,
+                "ext_cost"] + SOURCE_COLUMNS,
                [[i.product, i.item_no, i.material, i.description, i.category, i.qty, i.uom, i.unit_cost,
-                 i.ext_cost] + _src(i.source) for b in data.old_boms.values() for i in b.items]),
-        _write(out_dir / "old_bom_supplier_prices.csv",
+                 i.ext_cost] + source_cells(i.source) for b in data.old_boms.values() for i in b.items]),
+        write_csv(out_dir / "old_bom_supplier_prices.csv",
                ["product", "material", "supplier_as_written", "vendor", "match", "origin", "currency", "price", "per",
-                "myr_per_unit"] + _SRC,
+                "myr_per_unit"] + SOURCE_COLUMNS,
                [[i.product, i.material, s.supplier_raw, match(s.supplier_raw).vendor, match(s.supplier_raw).method,
-                 s.origin, s.currency, s.price, s.per, s.myr_per_unit] + _src(s.source)
+                 s.origin, s.currency, s.price, s.per, s.myr_per_unit] + source_cells(s.source)
                 for b in data.old_boms.values() for i in b.items for s in i.suppliers]),
-        _write(out_dir / "old_bom_totals.csv",
+        write_csv(out_dir / "old_bom_totals.csv",
                ["product", "description", "costing_date", "total_material", "labour", "overhead",
-                "total_product"] + _SRC,
+                "total_product"] + SOURCE_COLUMNS,
                [[b.product, b.description, b.costing_date, b.total_material, b.labour, b.overhead,
-                 b.total_product] + _src(b.total_source) for b in data.old_boms.values()]),
-        _write(out_dir / "old_bom_fx_rates.csv", ["product", "currency", "rate", "valid_from"] + _SRC,
-               [[b.product, cur, fx[0], fx[1]] + _src(fx[2]) for b in data.old_boms.values()
+                 b.total_product] + source_cells(b.total_source) for b in data.old_boms.values()]),
+        write_csv(out_dir / "old_bom_fx_rates.csv", ["product", "currency", "rate", "valid_from"] + SOURCE_COLUMNS,
+               [[b.product, cur, fx[0], fx[1]] + source_cells(fx[2]) for b in data.old_boms.values()
                 for cur, fx in b.fx.items()]),
-        _write(out_dir / "price_history.csv",
+        write_csv(out_dir / "price_history.csv",
                ["material", "supplier_as_written", "vendor", "match", "origin", "effective", "currency", "per",
-                "old_price", "price", "change", "remark", "received", "no_reply_yet", "layout"] + _SRC,
+                "old_price", "price", "change", "remark", "received", "no_reply_yet", "layout"] + SOURCE_COLUMNS,
                [[e.material, e.supplier_raw, match(e.supplier_raw).vendor, match(e.supplier_raw).method, e.origin,
                  e.effective, e.currency, e.per, e.old_price, e.price, e.change, e.remark, e.received, e.yellow,
-                 e.layout] + _src(e.source) for e in data.price_entries]),
-        _write(out_dir / "unit_cost_check.csv",
-               ["product", "material", "sap_unit_cost", "rebuilt_unit_cost", "matches", "suppliers"] + _SRC,
+                 e.layout] + source_cells(e.source) for e in data.price_entries]),
+        write_csv(out_dir / "unit_cost_check.csv",
+               ["product", "material", "sap_unit_cost", "rebuilt_unit_cost", "matches", "suppliers"] + SOURCE_COLUMNS,
                [[c.product, c.material, c.sap_unit_cost,
                  None if c.rebuilt_unit_cost is None else round(c.rebuilt_unit_cost, 6), c.matches,
                  "; ".join(f"{s.vendor}: {s.price} {s.currency}/{s.per} x {s.rate} = {s.myr_per_unit:.5f}"
-                           for s in c.suppliers)] + _src(c.source) for c in data.unit_cost_checks]),
-        _write(out_dir / "data_quality.csv", ["severity", "check", "message"] + _SRC,
-               [[i.severity, i.check, i.message] + _src(i.source) for i in data.issues]),
-        _write(out_dir / "files_read.csv", ["file", "kind", "status", "detail", "lines"],
+                           for s in c.suppliers)] + source_cells(c.source) for c in data.unit_cost_checks]),
+        write_csv(out_dir / "data_quality.csv", ["severity", "check", "message"] + SOURCE_COLUMNS,
+               [[i.severity, i.check, i.message] + source_cells(i.source) for i in data.issues]),
+        write_csv(out_dir / "files_read.csv", ["file", "kind", "status", "detail", "lines"],
                [[f.file, f.kind, f.status, f.detail, ", ".join(f"{k} {v}" for k, v in f.line_counts.items())]
                 for f in data.files]),
     ]
