@@ -1,0 +1,23 @@
+Products kept unseen while building (used only for the final evaluation)
+=========================================================================
+
+200003  ELECTRIC KETTLE 1.7L
+200007  STEAM IRON 2200W
+200010  INDUCTION COOKER 2000W
+200012  SLOW COOKER 3.5L
+
+How they were picked (7 Dec 2026, before any building started):
+a random pick of 4 with a fixed seed, so anyone can repeat it.
+
+    import random
+    random.Random(2026).sample([str(p) for p in range(200002, 200013)], 4)
+
+200001 was left out of the draw because it had already been opened while
+exploring the files.
+
+Rules while building:
+- Do not open these products' old BOM files or look at their results.
+- Do not put them in sample_data/.
+- Their items also appear in other products, so their price list files are
+  shared with the products we build on. That cannot be avoided because the
+  price lists are per item, not per product. evaluation.md says so.

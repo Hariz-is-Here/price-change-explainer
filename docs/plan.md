@@ -1,0 +1,35 @@
+# Build plan
+
+Written on 7 Dec 2026, before building. Kept here so the plan doesn't get lost in chat. It will drift a little as things get built.
+
+## What the data showed before planning
+
+- The old product BOMs and the SAP export list the same items, quantities and suppliers for all 12 products. So in this data every change comes from a supplier price change or an exchange rate change. The code still handles added or removed items and supplier changes, because the marking data may be different.
+- SAP's unit cost is the simple average of every supplier's current price, converted at the latest TCURR rate. The price conditions export rounds prices to 2 decimals, so the exact prices come from the price lists.
+- The ringgit got weaker between the two costings (USD 4.20 to 4.28, EUR 4.95 to 5.02, CNY 0.595 to 0.600). Overseas parts cost more in MYR even when the supplier kept its price. No supplier remark explains that, so the code works it out from TCURR.
+
+## Rules for the design
+
+1. Code does every number. The AI only groups the reasons into themes and writes the words.
+2. The AI gets each remark with an ID and its file, sheet and row. It answers with IDs, and the code puts the real quote and source on screen. A quote on screen is always the text from the file.
+3. A checker drops any ID that doesn't exist or belongs to another item. An item with nothing left says "no reason recorded" (blank remark) or "unexplained" (no 2026 row).
+4. Supplier text is untrusted data. It is marked as such in the prompt and tested with an injected remark in a copy of a price list, made by a script.
+5. Without the AI (no key, timeout, error) the user still gets the full comparison and the raw remarks.
+
+## Phases
+
+| Phase | Target | What | Done when |
+| --- | --- | --- | --- |
+| 0 Setup | Mon 7 Dec | Repo, skeleton, tests, test installer, holdout list | Pushed, and a small installer installs and opens a page |
+| 1 Cleaning | Tue 8 Dec | Readers for the SAP reports, SE16 tables, old BOMs and the 4 price list layouts, name and date matching, data quality report, file safety | Every source row accounted for, totals match, all 214 SAP unit costs reproduced |
+| 2 Compare | Wed 9 Dec | Change per item, share of total, price vs exchange rate split, evidence, conflict checks, command line report | Item changes add up exactly to the product change |
+| 3 AI | Thu 10 Dec | Prompt v1, JSON answer, checker, fallback, run log, injection test, fake model for tests | Every dev product answered with each reason traced |
+| 4 App | Fri 11 Dec | Pages, first-run pop-up, settings in %APPDATA%, launcher, sample data script | Runs from a fresh clone on the sample and the real folders |
+| 5 Installer | Sat 12 Dec | Installer scripts, uninstall data question, release workflow, clean machine test | Installs and answers a question on a PC with no Python |
+| 6 Evidence | Sun 13 Dec | Evaluation with two models, cost estimate, time saved, docs, diagram, video | SUBMISSION.md checklist done |
+
+## Evaluation
+
+- The products kept unseen are in `eval/holdout.txt`.
+- At least 6 questions with answers checked by hand against the files, including a blank remark, several suppliers, a remark ending in "?", a vague remark, a change caused only by the exchange rate, a pending 2027 quote and the injected remark.
+- Score the raw model answer and the checked answer separately. Compare two models.
