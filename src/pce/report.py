@@ -1,20 +1,27 @@
 """Shows a product comparison: a plain text report for people, CSV tables and one JSON file per product.
 
-The JSON file is what the AI step will read. It holds the numbers worked out in compare.py
-and the evidence rows with their IDs, so every reason can be traced to file, sheet and row.
+The JSON file holds the numbers worked out in compare.py and the evidence rows with their IDs,
+so every reason can be traced to file, sheet and row. The AI's checked answer (explain.py) is
+shown the same way: the quote and the file, sheet and row next to each evidence ID come from
+the comparison, never from the AI.
 """
 
 from __future__ import annotations
 
 import json
+import textwrap
 from dataclasses import fields, is_dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pce.clean import SOURCE_COLUMNS, source_cells, write_csv
 from pce.compare import Evidence, ItemChange, ProductComparison, SupplierChange
 from pce.readers.common import Source
+
+if TYPE_CHECKING:
+    from pce.explain import Explanation
 
 PARTS = [("price_effect", "supplier prices", "price"), ("exchange_effect", "exchange rates", "rate"),
          ("quantity_effect", "quantities", "qty"), ("other_effect", "new, removed or re-sourced items", "other"),
@@ -110,8 +117,17 @@ def _supplier_line(s: SupplierChange) -> str:
 
 
 def _evidence_line(e: Evidence) -> str:
-    text = (f"[{e.id}] {_date(e.effective)} {e.kind}: {e.previous_price} -> {e.price} "
-            f"({signed(e.change_pct, '%')}) {quoted(e.remark)}")
+    if e.price is None:
+        price = "no price yet"
+    elif e.previous_price is None:
+        price = f"{e.price} {e.currency}"
+    else:
+        price = f"{e.previous_price} -> {e.price} {e.currency}"
+    if e.change_pct is not None:
+        price += f" ({signed(e.change_pct, '%')})"
+    text = f"[{e.id}] {_date(e.effective)} {e.kind}: {price} {quoted(e.remark)}"
+    if e.no_reply_yet:
+        text += " (no reply from the supplier yet)"
     if e.uncertain:
         text += " (ends with '?')"
     text += f"  {e.source}"
@@ -181,3 +197,110 @@ def write_comparison_files(comparisons: list[ProductComparison], out_dir: Path) 
           e.sap_note] + source_cells(e.source)
          for c in comparisons for i in c.items for s in i.suppliers for e in s.evidence + s.upcoming]))
     return written
+
+
+def explanation_text(result: Explanation, c: ProductComparison) -> str:
+    """The answer for one product as text: the AI's words (or the code's), and under each evidence ID
+    the remark exactly as written with its file, sheet and row."""
+    rows = {e.id: e for item in c.items for s in item.suppliers for e in s.evidence + s.upcoming}
+    flags = {f.evidence_id: f for f in result.answer.remark_flags}
+    reasons = {(r.material, r.vendor): r for r in result.reasons}
+    answer = result.answer
+    lines: list[str] = []
+    add = lines.append
+
+    def quote(evidence_id: str, indent: str) -> None:
+        line = _evidence_line(rows[evidence_id])
+        if evidence_id in flags:
+            line += f"\n{indent}  The AI flagged this remark: {flags[evidence_id].problem}. {flags[evidence_id].note}"
+        add(indent + line)
+
+    add(f"{c.product} {c.description}")
+    add(f"Material cost {c.old_total} MYR -> {c.new_total} MYR, change {signed(c.change)} MYR "
+        f"({signed(c.change_pct, '%')})")
+    if result.ai_used:
+        add(f"Answer by {result.model} (prompt {result.prompt_version}), checked against the files.")
+    else:
+        add(f"Answer from code only, no AI: {result.fallback_reason}.")
+
+    add("")
+    add("Summary")
+    add(_wrap(answer.summary, "  "))
+
+    if answer.themes:
+        add("")
+        add("Reasons the suppliers gave")
+        for theme in answer.themes:
+            add(f"  {theme.title}")
+            add(_wrap(theme.explanation, "    "))
+            for evidence_id in theme.evidence_ids:
+                quote(evidence_id, "    ")
+
+    add("")
+    add("Items that changed")
+    words = {i.item: i.explanation for i in answer.items}
+    for item in c.items:
+        if item.status == "same":
+            continue
+        add(f"  {item.material} {item.description}  {signed(item.change)} MYR, "
+            f"{signed(item.share_of_change, '%')} of the change")
+        if item.material in words:
+            add(_wrap(words[item.material], "    "))
+        for s in item.suppliers:
+            r = reasons[(item.material, s.vendor)]
+            status = r.status if r.status == r.compare_status else (
+                f"{r.status} (the AI flagged the remark, so it no longer counts as {r.compare_status})")
+            add(f"    {s.vendor_name}: {status}")
+            for e in s.evidence:
+                quote(e.id, "      ")
+        add("")
+
+    add("Next year")
+    add(_wrap(answer.outlook.explanation, "  "))
+    for evidence_id in answer.outlook.evidence_ids:
+        quote(evidence_id, "    ")
+
+    other_flags = [f for f in answer.remark_flags if f.evidence_id not in
+                   {e.id for item in c.items if item.status != "same" for s in item.suppliers for e in s.evidence}
+                   | set(answer.outlook.evidence_ids)]
+    if other_flags:
+        add("")
+        add("Other remarks the AI flagged")
+        for flag in other_flags:
+            quote(flag.evidence_id, "  ")
+
+    if result.problems:
+        add("")
+        add(f"Checker: {count_of(len(result.problems), 'thing', 'things')} removed or replaced in the AI's answer")
+        lines.extend(f"  - {problem}" for problem in result.problems)
+    return "\n".join(lines)
+
+
+def _wrap(text: str, indent: str) -> str:
+    return textwrap.fill(text, width=100, initial_indent=indent, subsequent_indent=indent)
+
+
+def explanation_json(result: Explanation, c: ProductComparison) -> dict:
+    rows = {e.id: e for item in c.items for s in item.suppliers for e in s.evidence + s.upcoming}
+    answer = result.answer
+    cited = {i for t in answer.themes for i in t.evidence_ids} | {i for x in answer.items for i in x.evidence_ids}
+    cited |= set(answer.outlook.evidence_ids) | {f.evidence_id for f in answer.remark_flags}
+    return {
+        "product": result.product,
+        "ai_used": result.ai_used,
+        "model": result.model,
+        "prompt_version": result.prompt_version,
+        "fallback_reason": result.fallback_reason,
+        "answer": answer.model_dump(),
+        "reasons": plain(result.reasons),
+        "evidence": {i: plain(rows[i]) for i in sorted(cited, key=lambda i: int(i[1:]))},
+        "checker_problems": result.problems,
+        "raw_answer": result.raw_answer,
+    }
+
+
+def write_explanation_file(result: Explanation, c: ProductComparison, out_dir: Path) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{result.product}.json"
+    path.write_text(json.dumps(explanation_json(result, c), indent=2, ensure_ascii=False), encoding="utf-8")
+    return path

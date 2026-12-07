@@ -18,6 +18,9 @@ dist/
 # Clean tables made from the company data (python -m pce clean). Never committed.
 out/
 
+# Run logs come from company data. Only logs/README.md is committed.
+logs/*.jsonl
+
 # Databases and backups
 *.sqlite
 *.db

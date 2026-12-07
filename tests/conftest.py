@@ -11,3 +11,14 @@ def source_folders(tmp_path):
     exports = write_exports(tmp_path / "exports")
     company = write_company_files(tmp_path / "company_files")
     return exports, company
+
+
+@pytest.fixture(autouse=True)
+def no_ai_service(monkeypatch):
+    """Tests never call the AI service: no key is set, and a call that gets through fails the test."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a test tried to call the real AI service")
+
+    monkeypatch.setattr("pce.llm.ask_openai", refuse)

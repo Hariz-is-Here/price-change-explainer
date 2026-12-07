@@ -3,8 +3,10 @@
     python -m pce                      start the app (same as the desktop shortcut)
     python -m pce clean   --exports <folder> --company <folder> [--out <folder>]
     python -m pce compare --exports <folder> --company <folder> [--product 200001 ...] [--out <folder>]
+    python -m pce explain --exports <folder> --company <folder> --product 200001 ... [--model <name>] [--no-ai]
 
-The folders can also come from the EXPORTS_DIR and COMPANY_FILES_DIR settings.
+The folders can also come from the EXPORTS_DIR and COMPANY_FILES_DIR settings, the model from
+LLM_MODEL. explain needs OPENAI_API_KEY, unless --no-ai is given.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 from pce import launcher
@@ -59,6 +62,34 @@ def _compare(args: argparse.Namespace) -> int:
     return 0 if comparisons and adds_up == len(comparisons) and not skipped else 1
 
 
+def _explain(args: argparse.Namespace) -> int:
+    from pce import llm
+    from pce.clean import load
+    from pce.compare import compare_products
+    from pce.explain import explain
+    from pce.report import explanation_text, write_explanation_file
+
+    if not _folders_given(args):
+        return 2
+    data = load(Path(args.exports), Path(args.company))
+    comparisons, skipped = compare_products(data, args.product)
+    model = None if args.no_ai else args.model
+    ask = None if args.no_ai else llm.ask_openai
+    total_cost = Decimal(0)
+    for c in comparisons:
+        result = explain(c, model, ask)
+        print(explanation_text(result, c))
+        print("\n" + "=" * 100 + "\n")
+        write_explanation_file(result, c, Path(args.out))
+        entry = llm.log_run(Path(args.log), result, model)
+        total_cost += Decimal(entry["cost_usd"] or 0)
+    for product in skipped:
+        print(f"Product {product} could not be compared, so it has no answer. Run 'clean' to see why.")
+    print(f"Answered {len(comparisons)} products. AI cost about {total_cost} USD. "
+          f"Answers: {Path(args.out).resolve()}  Run log: {Path(args.log).resolve()}")
+    return 0 if comparisons and not skipped else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0].startswith("-"):
@@ -68,7 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m pce")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text, out in (("clean", "read and check all source files, write the clean tables", "out/clean"),
-                                 ("compare", "compare this year's SAP costing with last year's BOM", "out/compare")):
+                                 ("compare", "compare this year's SAP costing with last year's BOM", "out/compare"),
+                                 ("explain", "explain each product's change, with the AI", "out/explain")):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("--exports", default=os.environ.get("EXPORTS_DIR"),
                              help="folder with the SAP export files")
@@ -77,5 +109,13 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--out", default=out, help=f"where to write the results (default {out})")
         if name == "compare":
             command.add_argument("--product", nargs="+", help="only these products (default: all)")
+        if name == "explain":
+            from pce.llm import DEFAULT_MODEL
+
+            command.add_argument("--product", nargs="+", required=True, help="the products to explain")
+            command.add_argument("--model", default=os.environ.get("LLM_MODEL") or DEFAULT_MODEL,
+                                 help=f"AI model (default LLM_MODEL, or {DEFAULT_MODEL})")
+            command.add_argument("--no-ai", action="store_true", help="answer from code only, no AI service")
+            command.add_argument("--log", default="logs/runs.jsonl", help="run log (default logs/runs.jsonl)")
     args = parser.parse_args(argv)
-    return _clean(args) if args.command == "clean" else _compare(args)
+    return {"clean": _clean, "compare": _compare, "explain": _explain}[args.command](args)
