@@ -43,7 +43,7 @@ def test_bom_wrong_subtotal_and_grand_total_are_errors(tmp_path):
 
 
 def test_bom_broken_row_is_reported_not_skipped_quietly(tmp_path):
-    text = SAP_BOM.replace(";2,000;EA;01.01.2024", ";2,000;EA")  # one field missing
+    text = SAP_BOM.replace(";2,000;EA;01.01.2024", ";2,000;EA")
     bom = read_bom(write_text(tmp_path / "SAP_EXPORT_BOM.csv", text))
     assert len(bom.lines) == 1
     assert "malformed_row" in checks(bom.report.issues)
@@ -91,7 +91,7 @@ def test_fx_rates_use_the_factors(tmp_path):
     assert [(r.from_currency, r.valid_from, r.rate) for r in rates] == [
         ("USD", date(2026, 10, 1), Decimal("4.4")),
         ("USD", date(2025, 12, 1), Decimal("4.5")),
-        ("JPY", date(2026, 10, 1), Decimal("0.031")),  # 100 JPY = 3.1 MYR
+        ("JPY", date(2026, 10, 1), Decimal("0.031")),
     ]
 
 

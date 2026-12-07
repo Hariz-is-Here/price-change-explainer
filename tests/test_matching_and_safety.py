@@ -26,9 +26,9 @@ def test_normalise_drops_case_punctuation_and_legal_endings():
     ("MAJU TRADING SDN BHD", "100001", "same name"),
     ("Perkasa Industries Sdn. Bhd.", "100002", "same name"),
     ("Guangzhou Pearl", "100013", "short name"),
-    ("Perkasa Industires", "100002", "close spelling"),  # typo
-    ("Penang Precision Parts", None, "no match"),  # not in SAP: reported, never guessed
-    ("Shenzhen Bright", None, "no match"),  # could be either Shenzhen Bright: too close to call
+    ("Perkasa Industires", "100002", "close spelling"),
+    ("Penang Precision Parts", None, "no match"),
+    ("Shenzhen Bright", None, "no match"),
 ])
 def test_supplier_matching(written, vendor, method):
     match = SupplierMatcher(VENDORS).match(written)
@@ -65,7 +65,7 @@ def test_workbook_with_macros_is_refused(tmp_path):
 def test_zip_bomb_is_refused(tmp_path):
     path = tmp_path / "PriceList_4.xlsx"
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("xl/worksheets/sheet1.xml", b"0" * (5 * 1024 * 1024))  # 5 MB of zeros packs very small
+        archive.writestr("xl/worksheets/sheet1.xml", b"0" * (5 * 1024 * 1024))
     assert "suspicious" in check_file(path)
 
 

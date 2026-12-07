@@ -36,7 +36,7 @@ class SapReport:
     header: list[str] = field(default_factory=list)
     rows: list[tuple[dict[str, str], Source]] = field(default_factory=list)
     subtotals: list[tuple[list[str], Source]] = field(default_factory=list)
-    meta: dict[str, str] = field(default_factory=dict)  # for example {"Costing date": "01.12.2026"}
+    meta: dict[str, str] = field(default_factory=dict)
     line_counts: Counter = field(default_factory=Counter)
     issues: list[Issue] = field(default_factory=list)
 
@@ -70,7 +70,6 @@ def read_sap_report(path: Path) -> SapReport:
         elif _is_underline(parts):
             report.line_counts["underline"] += 1
         elif parts[0] == "**":
-            # Grand total at the end, for example '**;;;Total lines;214'. Checked below.
             _check_grand_total(report, parts, source)
             report.line_counts["grand total"] += 1
         elif parts[0] == "*":
@@ -91,11 +90,9 @@ def read_sap_report(path: Path) -> SapReport:
         elif report.header and parts == report.header:
             report.line_counts["repeated header"] += 1
         elif all(parts) and _is_underline([p.strip() for p in next_parts]):
-            # The column header is the line just above the dashes.
             report.header = parts
             report.line_counts["header"] += 1
         elif parts[0] and not any(parts[1:]):
-            # Page heading: title, plant, run date, page number.
             if not report.title:
                 report.title = parts[0]
             for key, value in _META.findall(parts[0]):
@@ -126,8 +123,6 @@ def _subtotal(parts: list[str], label: re.Pattern) -> tuple[str, list[str]] | No
             return strip_zeros(match.group(1)), [p for p in parts[i + 1:] if p]
     return None
 
-
-# ---------- SAP_EXPORT_BOM.csv ----------
 
 @dataclass(frozen=True)
 class BomLine:
@@ -172,7 +167,6 @@ def read_bom(path: Path) -> BomFile:
         except ValueError as error:
             report.issues.append(Issue("warning", "bad_value", f"{error}; row left out", source))
 
-    # Check: each product's line count matches its 'Components for ...: N' subtotal.
     counts = Counter(line.product for line in lines)
     label = re.compile(r"Components for (\d+):")
     for parts, source in report.subtotals:
@@ -183,8 +177,6 @@ def read_bom(path: Path) -> BomFile:
                 f"product {found[0]}: SAP says {found[1][0]} components, {counts.get(found[0], 0)} read", source))
     return BomFile(lines, report)
 
-
-# ---------- SAP_EXPORT_COSTED_BOM.csv ----------
 
 @dataclass(frozen=True)
 class CostedLine:
@@ -204,7 +196,7 @@ class CostedLine:
 @dataclass
 class CostedBomFile:
     lines: list[CostedLine]
-    totals: dict[str, tuple[Decimal, str, Source]]  # product -> (material cost, currency, where)
+    totals: dict[str, tuple[Decimal, str, Source]]
     costing_date: date | None
     report: SapReport
 
@@ -249,7 +241,6 @@ def read_costed_bom(path: Path) -> CostedBomFile:
             currency = found[1][1] if len(found[1]) > 1 else ""
             totals[found[0]] = (parse_sap_number(found[1][0]), currency, source)
 
-    # Check: the line values add up to SAP's material cost for each product.
     for product, (total, _currency, source) in totals.items():
         added = sum((line.value for line in lines if line.product == product), Decimal(0))
         if abs(added - total) > Decimal("0.0001") * max(1, len(lines)):
@@ -257,8 +248,6 @@ def read_costed_bom(path: Path) -> CostedBomFile:
                 "error", "total_mismatch", f"product {product}: lines add up to {added}, SAP total is {total}", source))
     return CostedBomFile(lines, totals, costing_date, report)
 
-
-# ---------- SAP_EXPORT_PRICE_CONDITIONS.csv ----------
 
 @dataclass(frozen=True)
 class PriceCondition:
@@ -327,7 +316,6 @@ def read_price_conditions(path: Path) -> PriceConditionsFile:
                 "error", "subtotal_mismatch",
                 f"vendor {found[0]}: SAP says {found[1][0]} lines, {counts.get(found[0], 0)} read", source))
 
-    # Check: no supplier has two prices valid on the same day for the same item.
     by_key: dict[tuple[str, str], list[PriceCondition]] = {}
     for c in conditions:
         by_key.setdefault((c.vendor, c.material), []).append(c)

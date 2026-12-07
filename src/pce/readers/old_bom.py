@@ -40,7 +40,6 @@ _COLUMNS = {
 _NEEDED = ["part_no", "qty", "supplier", "currency", "price", "per", "myr_per_unit", "unit_cost", "ext_cost"]
 _FX_COLUMNS = {"currency": "currency", "myrper1unit": "rate", "validfrom": "valid_from"}
 
-# Rounding used in the sheets: MYR / unit and unit cost to 5 decimals, extended cost to 4.
 _TOL_UNIT = Decimal("0.00001")
 _TOL_EXT = Decimal("0.0001")
 
@@ -97,7 +96,6 @@ def read_old_bom(path: Path) -> OldBom:
     workbook = openpyxl.load_workbook(path)
     costing = fx_sheet = None
     for ws in workbook.worksheets:
-        # Merged cells are only for looks here, so they are read as they are (use_merged=False).
         reader = SheetReader(ws, path.name, use_merged=False)
         if costing is None and (found := reader.find_header(_COLUMNS, minimum=len(_NEEDED))):
             costing = (reader, *found)
@@ -198,7 +196,7 @@ def _read_items(bom: OldBom, reader: SheetReader, header_row: int, columns: dict
             bom.issues.append(Issue("warning", "bad_value", f"{error}; row left out", reader.source(row)))
             bom.line_counts["unused"] += 1
             if part_no is not None:
-                current = None  # so the next supplier rows are not added to the wrong item
+                current = None
 
 
 def _read_label_row(bom: OldBom, reader: SheetReader, row: int, label: str, value: object) -> str | None:
@@ -249,7 +247,6 @@ def _check(bom: OldBom) -> None:
         if not item.suppliers:
             bom.issues.append(Issue("warning", "no_supplier", f"item {item.material} has no supplier price", item.source))
             continue
-        # Unit cost = simple average of the suppliers' MYR prices (the note in the sheet says so).
         average = sum((s.myr_per_unit for s in item.suppliers), Decimal(0)) / len(item.suppliers)
         if abs(average - item.unit_cost) > _TOL_UNIT:
             bom.issues.append(Issue(

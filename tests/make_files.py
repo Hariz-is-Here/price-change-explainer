@@ -82,7 +82,6 @@ MATNR\tMTART\tMATKL\tMAKTX\tMEINS\tERSDA
 000000000000200001\tFERT\tFINISHED\tTEST COOKER\tEA\t20240101
 """
 
-# GDATU is 99999999 minus the date: 79738998 is 1 Oct 2026, 79748798 is 1 Dec 2025.
 SE16_TCURR = """\
 Table:   TCURR
 Number of entries selected:   2
@@ -127,8 +126,6 @@ def _put_rows(ws, rows: list[list], start: int = 1) -> None:
                 ws.cell(start + offset, col, value)
 
 
-# ---------- Old product BOM (last year's costing) ----------
-
 OLD_BOM_HEADER = ["Item", "Part No", "Part Description", "Qty", "UoM", "Supplier", "Origin", "Cur", "Price", "Per",
                   "MYR / unit", "Unit Cost (avg)", "Ext. Cost"]
 
@@ -145,7 +142,7 @@ def write_old_bom(folder: Path, name: str = "OldBOM_FY2025_200001.xlsx") -> Path
         OLD_BOM_HEADER,
         ["RUBBER PARTS"],
         ["0010", 100005, "SEAL RING", 1, "EA", "MAJU TRADING SDN BHD", "Local", "MYR", 0.7012, 1, 0.7012, 0.7133, 0.7133],
-        [None, None, None, None, None, "Shenzhen Bright", "Overseas", "USD", 0.1612, 1, 0.7254],  # extra supplier
+        [None, None, None, None, None, "Shenzhen Bright", "Overseas", "USD", 0.1612, 1, 0.7254],
         ["Sub-total Rubber Parts"] + [None] * 11 + [0.7133],
         ["PLASTIC PARTS"],
         ["0020", 100006, "HANDLE", 2, "EA", "Maju Trading", "Local", "MYR", 1.0956, 1, 1.0956, 1.0956, 2.1912],
@@ -161,8 +158,6 @@ def write_old_bom(folder: Path, name: str = "OldBOM_FY2025_200001.xlsx") -> Path
     _put_rows(fx, [["Currency", "MYR per 1 unit", "Valid from"], ["USD", 4.5, date(2025, 12, 1)]])
     return _save(wb, folder / name)
 
-
-# ---------- Price lists, one builder per layout ----------
 
 def write_simple_history(folder: Path) -> Path:
     """Layout 'simple history' for item 100005. Row 7 is yellow: no reply yet."""

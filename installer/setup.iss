@@ -1,9 +1,3 @@
-; Inno Setup script: turns dist\PriceChangeExplainer\ into one Windows installer.
-; Build the app first (installer\pce.spec), then from the repo folder run
-; ISCC.exe (it is in the Inno Setup install folder):
-;   ISCC.exe installer\setup.iss
-; The finished installer lands in dist\ (which git ignores). It goes on the GitHub Release page.
-
 #define AppName "Price Change Explainer"
 #define AppVersion "0.1.0"
 #define AppExe "PriceChangeExplainer.exe"
@@ -13,7 +7,6 @@ AppId={{6F1D2B7C-3A58-4C2E-9B0D-5E7A41C8F903}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Muhammad Hariz Bin Zulkarnain
-; Installs for the current user only, so Windows does not ask for admin rights.
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\PriceChangeExplainer
 DefaultGroupName={#AppName}

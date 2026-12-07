@@ -41,9 +41,8 @@ def test_price_on_skips_future_and_unconfirmed_rows():
 
 def test_agrees_with_sap_allows_for_two_decimal_rounding():
     assert agrees_with_sap(entry("0.1688"), condition("2", "0.17"))
-    assert not agrees_with_sap(entry("2.64"), condition("2", "2.46"))  # swapped digits
+    assert not agrees_with_sap(entry("2.64"), condition("2", "2.46"))
     assert not agrees_with_sap(entry("0.17", currency="EUR"), condition("2", "0.17"))
-    # 'per 1000' in SAP, no price unit in the price list: same unit is assumed
     assert agrees_with_sap(entry("82.137", currency="MYR"), condition("1", "82.14", "MYR", per=1000))
 
 
@@ -72,7 +71,7 @@ def test_no_price_list_row_falls_back_to_sap_with_a_warning():
 
 def test_unit_cost_is_the_simple_average_of_the_sap_suppliers():
     conditions = [condition("1", "0.70", "MYR"), condition("2", "0.17"),
-                  condition("3", "9.99", valid_from=date(2027, 1, 1))]  # not valid yet, so not counted
+                  condition("3", "9.99", valid_from=date(2027, 1, 1))]
     entries = {("100005", "1"): [entry("0.7012", currency="MYR")], ("100005", "2"): [entry("0.1688")]}
     line = CostedLine("200001", "", "0010", "100005", "", D(1), "EA", D("0.72196"), D("0.7220"), "MYR", HERE)
     [check], issues = check_unit_costs([line], DAY, conditions, entries, RATES)

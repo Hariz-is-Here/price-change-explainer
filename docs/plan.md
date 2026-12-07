@@ -14,6 +14,16 @@ Written on 7 Dec 2026, before building. Kept here so the plan doesn't get lost i
 - SAP and the price lists don't always agree. In 2 places SAP has a price change on the same date as the price list but with another price (looks like swapped digits). In 5 places the price list has a 2026 change that SAP never got, and SAP kept the older price until a later change. Where they disagree, SAP costed the BOM with its own price, so the costing uses SAP's price there and the data quality report lists every case.
 - 5 supplier names in the Excel files are not in SAP's vendor list at all. They are reported, never guessed.
 
+## Found while building Phase 2
+
+Counts are for the 8 products we build on, not the holdout ones.
+
+- The item changes add up exactly to the product change for all of them. The rounding part is never more than 0.0007 MYR.
+- Most of each increase is supplier prices, but the weaker ringgit adds between 0.35 and 0.70 MYR per product on its own.
+- 46 supplier price changes have only blank remarks, and 31 more have a blank on some of their rows. Those have to come out as "no reason recorded", never a guess.
+- Some remarks don't fit the number. Item 100009 has "supplier said cost up" on a row where the price went down. Code can't judge text like that, so the AI has to, and its answer gets checked against the rows.
+- Labour and overhead in the old BOMs are exactly 8% and 12% of material cost. The report uses the same rates for an estimated product cost this year, and says it's an estimate.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.

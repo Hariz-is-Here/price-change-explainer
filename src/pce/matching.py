@@ -35,9 +35,13 @@ def normalise(name: str) -> str:
 
 @dataclass(frozen=True)
 class SupplierMatch:
-    vendor: str | None  # SAP vendor number, or None when there is no match
-    method: str  # "same name", "short name", "close spelling" or "no match"
-    score: float  # 1.0 for the first two methods, the spelling similarity otherwise
+    """vendor is the SAP vendor number, or None when nothing matches. method is "same name",
+    "short name", "close spelling" or "no match". score is 1.0 for the first two methods and the
+    spelling similarity otherwise."""
+
+    vendor: str | None
+    method: str
+    score: float
 
 
 class SupplierMatcher:
@@ -63,7 +67,6 @@ class SupplierMatcher:
         if len(short) == 1:
             return SupplierMatch(short[0], "short name", 1.0)
 
-        # Compare with each full SAP name and with its first words, so a short name with a typo still matches.
         words = len(key.split())
         scores = []
         for vendor, name in self._names.items():

@@ -20,19 +20,25 @@ from pce.readers.sap_reports import CostedLine, PriceCondition
 from pce.readers.se16 import FxRate
 
 HOME_CURRENCY = "MYR"
-SAP_ROUNDING = Decimal("0.005")  # the price conditions export shows 2 decimals
-UNIT_TOLERANCE = Decimal("0.000006")  # SAP shows unit costs with 5 decimals
+SAP_ROUNDING = Decimal("0.005")
+UNIT_TOLERANCE = Decimal("0.000006")
 
-EntriesByKey = dict[tuple[str, str], list[PriceEntry]]  # (item, SAP vendor) -> price list rows
+EntriesByKey = dict[tuple[str, str], list[PriceEntry]]
+
+
+def fx_rate_row(rates: list[FxRate], currency: str, day: date) -> FxRate | None:
+    """The TCURR row SAP uses for a currency on a day: the newest one on or before the day."""
+    usable = [r for r in rates
+              if r.from_currency == currency and r.to_currency == HOME_CURRENCY and r.valid_from <= day]
+    return max(usable, key=lambda r: r.valid_from, default=None)
 
 
 def fx_rate(rates: list[FxRate], currency: str, day: date) -> Decimal | None:
-    """MYR for 1 unit of the currency, using the newest rate on or before the day."""
+    """MYR for 1 unit of the currency on a day."""
     if currency == HOME_CURRENCY:
         return Decimal(1)
-    usable = [r for r in rates
-              if r.from_currency == currency and r.to_currency == HOME_CURRENCY and r.valid_from <= day]
-    return max(usable, key=lambda r: r.valid_from).rate if usable else None
+    row = fx_rate_row(rates, currency, day)
+    return row.rate if row else None
 
 
 def price_on(entries: list[PriceEntry], day: date) -> PriceEntry | None:
@@ -52,6 +58,24 @@ def agrees_with_sap(entry: PriceEntry, condition: PriceCondition) -> bool:
     return abs(entry.price / per - condition.price / condition.per) <= SAP_ROUNDING / condition.per
 
 
+def sap_disagreement(entry: PriceEntry, conditions: list[PriceCondition]) -> tuple[str, PriceCondition | None] | None:
+    """How SAP differs from one price list row on the row's date. None when they agree.
+
+    conditions: SAP's prices for the same item and vendor. The answer is one of
+      ("no_sap_price_on_date", None)   SAP has no price for that date
+      ("sap_price_differs", c)         SAP changed the price on the same date, but to another price
+      ("change_not_in_sap", c)         SAP never got this change and kept its older price c
+    """
+    condition = next((c for c in conditions if c.valid_on(entry.effective)), None)
+    if condition is None:
+        return "no_sap_price_on_date", None
+    if agrees_with_sap(entry, condition):
+        return None
+    if condition.valid_from == entry.effective:
+        return "sap_price_differs", condition
+    return "change_not_in_sap", condition
+
+
 @dataclass(frozen=True)
 class SupplierCost:
     vendor: str
@@ -60,8 +84,8 @@ class SupplierCost:
     per: Decimal
     rate: Decimal
     myr_per_unit: Decimal
-    from_price_list: bool  # False when only SAP's rounded price was available
-    source: Source  # the price list row (or SAP line) the price came from
+    from_price_list: bool
+    source: Source
 
 
 def supplier_costs(material: str, day: date, conditions: list[PriceCondition], entries: EntriesByKey,
@@ -79,12 +103,9 @@ def supplier_costs(material: str, day: date, conditions: list[PriceCondition], e
                 f"SAP's rounded price {condition.price} used", condition.source))
             price, currency, per, source, exact = condition.price, condition.currency, condition.per, condition.source, False
         elif agrees_with_sap(entry, condition):
-            # Same price, only more decimals: use the exact one from the price list.
             price, currency, per, source, exact = (entry.price, entry.currency or condition.currency,
                                                    entry.per or condition.per, entry.source, True)
         else:
-            # The price list and SAP disagree. SAP costed the BOM with its own price, so that is the one
-            # that explains SAP's cost. The disagreement itself is reported by the history check in clean.py.
             issues.append(Issue(
                 "info", "sap_price_used",
                 f"item {material}, vendor {condition.vendor}: SAP's {condition.price} {condition.currency} used for "
@@ -105,7 +126,7 @@ class UnitCostCheck:
     sap_unit_cost: Decimal
     rebuilt_unit_cost: Decimal | None
     suppliers: tuple[SupplierCost, ...]
-    source: Source  # the SAP costed BOM line
+    source: Source
 
     @property
     def matches(self) -> bool:

@@ -56,20 +56,26 @@ _YEAR_HEADING = re.compile(r"^-*\s*\d{4}\s*-*$")
 
 @dataclass(frozen=True)
 class PriceEntry:
-    """One price from a supplier for one item, from one row of a price list."""
+    """One price from a supplier for one item, from one row of a price list.
+
+    supplier_raw is the name as written; it is matched to an SAP vendor later. per is None when the
+    layout has no price unit column, price is None when the supplier has not given a price yet.
+    change is the change written in the sheet, as a fraction (0.05 = 5%). remark is exactly as
+    written, trimmed, and None when blank. yellow means no reply yet from the supplier.
+    """
 
     material: str
-    supplier_raw: str  # as written; matched to an SAP vendor later
+    supplier_raw: str
     origin: str | None
     effective: date
     currency: str | None
-    per: Decimal | None  # None when the layout has no price unit column
+    per: Decimal | None
     old_price: Decimal | None
-    price: Decimal | None  # None when the supplier has not given a price yet
-    change: Decimal | None  # change written in the sheet, as a fraction (0.05 = 5%)
-    remark: str | None  # exactly as written, trimmed; None when blank
+    price: Decimal | None
+    change: Decimal | None
+    remark: str | None
     received: date | None
-    yellow: bool  # yellow row = no reply yet from the supplier
+    yellow: bool
     layout: str
     source: Source
 
@@ -118,7 +124,6 @@ def read_price_list(path: Path) -> PriceListFile:
     workbook = openpyxl.load_workbook(path)
     found = None
     for ws in workbook.worksheets:
-        # Merged cells matter here: the master list merges the supplier name down its rows.
         reader = SheetReader(ws, path.name, use_merged=True)
         if header := reader.find_header(_COLUMNS, minimum=len(_NEEDED)):
             found = (reader, *header)
@@ -143,7 +148,7 @@ def read_price_list(path: Path) -> PriceListFile:
         date_value = get(row, "date")
         first = cell_text(reader.value(row, 1)) or ""
         if _YEAR_HEADING.match(first) and supplier is None:
-            result.line_counts["year heading"] += 1  # '--- 2026 ---'
+            result.line_counts["year heading"] += 1
             continue
         if supplier is None and date_value is None:
             result.line_counts["note"] += 1

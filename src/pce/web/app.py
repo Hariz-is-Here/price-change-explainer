@@ -2,6 +2,7 @@
 
 Phase 0: only a placeholder page and a health check, to prove that the app
 can be packaged into an installer and opened in the browser.
+The automatic API docs pages are switched off: users only need the app's own pages.
 """
 
 from fastapi import FastAPI
@@ -9,7 +10,6 @@ from fastapi.responses import HTMLResponse
 
 from pce import __version__
 
-# The automatic API docs pages are switched off: users only need the app's own pages.
 app = FastAPI(
     title="Price change explainer",
     version=__version__,

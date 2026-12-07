@@ -51,6 +51,18 @@ The folders can also come from the `EXPORTS_DIR` and `COMPANY_FILES_DIR` environ
 
 On the real data the summary should say `214 of 214 match SAP`. That line means every SAP unit cost was worked out again from the files, so the readers understood the files the same way SAP did. If it drops, look at `unit_cost_check.csv` and `data_quality.csv`. The command returns 1 when there are errors, so a script can notice.
 
+## Compare the products
+
+```powershell
+.\.venv\Scripts\python.exe -m pce compare --exports "..\Capstone1\exports" --company "..\Capstone1\company_files" --product 200001
+```
+
+Leave out `--product` to compare all of them. While building, only look at products that are not in `eval/holdout.txt`.
+
+For each product it prints last year's material cost and this year's, which items went up or down and how much each one adds. For every supplier you get the price list rows with the remark as written, plus the file, sheet and row. Each change is split into supplier prices, exchange rates, quantities, other (new, removed or re-sourced items) and rounding. The item changes always add up exactly to the product change. The last line says so, and the command returns 1 if a product doesn't add up.
+
+It also writes `out\compare\`: one JSON file per product (the AI step reads these), plus `products.csv`, `items.csv` and `evidence.csv`.
+
 ## Tests
 
 The tests never call the AI service, so they cost nothing. They also never read the company's files. `tests/make_files.py` builds small made-up files in the same layouts.
@@ -109,7 +121,9 @@ The installer is never committed. It goes on the GitHub Release page.
 | How SAP's unit cost is worked out | `src/pce/costing.py` |
 | Checks across files and the clean tables | `src/pce/clean.py` |
 | Which files are refused (type, size, macros) | `src/pce/safety.py` |
+| Comparing old and new, the split of each change, the evidence | `src/pce/compare.py` |
+| The text report and the compare files | `src/pce/report.py` |
 | The command line | `src/pce/cli.py` |
 | Made-up files for the tests | `tests/make_files.py` |
 
-More rows get added as the comparison and AI parts are built.
+More rows get added as the AI part is built.
