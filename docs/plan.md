@@ -40,7 +40,7 @@ First real runs on the 8 dev products, gpt-6-luna, 7 Dec:
 
 ## Found while building Phase 4
 
-- Reading the full folders takes about 8 seconds, the sample about 2. The app reads them once and keeps them in memory until the folders change or the user presses Read the files again.
+- Reading the full folders takes about 8 seconds, the sample about 2. The app reads them once and keeps them in memory until the folders change or the user presses Read and clean the files again.
 - Test key looks up the model with the key (a free request). That checks the key and that it may use the chosen model in one go, without paying for an answer.
 - The brief says `.env` (environment variables) comes before `settings.json`. So when run from source, a key saved in the pop-up isn't used if `.env` has one. The pop-up says so next to that field.
 - The sample's SAP files lost their Windows line endings in git at first, because of `* text=auto eol=lf`. `.gitattributes` now keeps them byte for byte, so the sample stays a true cut of the SAP output.
@@ -60,6 +60,15 @@ Fixed after reading the brief again (7 Dec):
 - A silent install and uninstall on this PC: the program folder, the read-only sample and the Start menu shortcuts were all removed, and the data folder was kept, because the uninstall question defaults to No.
 - Inno Setup was already installed per user here, in `%LOCALAPPDATA%\Programs`, not in Program Files. The release workflow installs it on the GitHub runner with Chocolatey.
 - Still to do by hand: the clean machine test (a PC or VM with no Python), and seeing the uninstall question once with the normal, non-silent uninstaller.
+
+## UI rework (7 Dec, after running the app)
+
+- Running the app as a user showed the product page was one long report: about 18,000 pixels tall for 200001, with every supplier row open. It's now cards, a bar chart of what each item adds, the answer, a "Needs a closer look" list and folded items. Same page is about 3,400 pixels.
+- The demo has to show the cleaning running, and in the app it happened silently. The new Files page shows each file, the layout found, the data rows kept and the lines set aside, and it can read the files again.
+- Procurement needs to pass the answer on, so a product can be printed or downloaded as Excel. Supplier text that starts with = would become a formula in Excel, so those cells are saved as plain text, and a test checks it.
+- The printout of 200001 with every item open was 32 pages. It now prints the answer and its quotes and leaves items folded unless opened: 11 pages.
+- The security headers block inline styles, so the bars are SVG with their sizes as attributes, worked out on the server.
+- The prompt, the checker and the numbers did not change, so the evaluation freeze (b73f1a7) still holds for everything the evaluation measures.
 
 ## Rules for the design
 
