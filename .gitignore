@@ -1,0 +1,29 @@
+# Secrets. The real .env is never committed, only .env.example.
+.env
+*.key
+.claude/settings.local.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Build output (PyInstaller and Inno Setup)
+build/
+dist/
+*.exe
+
+# Databases and backups
+*.sqlite
+*.db
+backups/
+
+# Company data and the legacy system image never go in the repo.
+# The small sample in sample_data/ is the only exception.
+exports/
+company_files/
+!sample_data/exports/
+!sample_data/company_files/
+legacy-sap-image.tar

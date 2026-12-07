@@ -1,0 +1,6 @@
+# Keep text files with LF line endings on every machine, so diffs stay clean.
+* text=auto eol=lf
+# Windows batch files need CRLF.
+*.bat text eol=crlf
+# Spreadsheets are binary: never touch their bytes.
+*.xlsx binary
