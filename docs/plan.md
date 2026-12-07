@@ -8,6 +8,12 @@ Written on 7 Dec 2026, before building. Kept here so the plan doesn't get lost i
 - SAP's unit cost is the simple average of every supplier's current price, converted at the latest TCURR rate. The price conditions export rounds prices to 2 decimals, so the exact prices come from the price lists.
 - The ringgit got weaker between the two costings (USD 4.20 to 4.28, EUR 4.95 to 5.02, CNY 0.595 to 0.600). Overseas parts cost more in MYR even when the supplier kept its price. No supplier remark explains that, so the code works it out from TCURR.
 
+## Found while building Phase 1
+
+- All 214 SAP unit costs can be worked out again from the files. That's the check that the readers are right.
+- SAP and the price lists don't always agree. In 2 places SAP has a price change on the same date as the price list but with another price (looks like swapped digits). In 5 places the price list has a 2026 change that SAP never got, and SAP kept the older price until a later change. Where they disagree, SAP costed the BOM with its own price, so the costing uses SAP's price there and the data quality report lists every case.
+- 5 supplier names in the Excel files are not in SAP's vendor list at all. They are reported, never guessed.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.
