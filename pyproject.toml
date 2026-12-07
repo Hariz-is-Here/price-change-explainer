@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "price-change-explainer"
+dynamic = ["version"]
+description = "Explains why a product's price changed, using the legacy SAP exports and the company's Excel files"
+requires-python = ">=3.14"
+license = "MIT"
+authors = [{ name = "Muhammad Hariz Bin Zulkarnain" }]
+# Exact versions, so every build and every installer uses the same libraries.
+dependencies = [
+    "fastapi==0.165.2",
+    "uvicorn==0.55.0",
+]
+
+[project.optional-dependencies]
+# Only needed by developers: tests and the installer build.
+dev = [
+    "pytest==9.2.0",
+    "httpx2==2.18.0",
+    "pyinstaller==6.22.3",
+]
+
+[tool.setuptools.dynamic]
+# The version lives in one place: src/pce/__init__.py
+version = { attr = "pce.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
