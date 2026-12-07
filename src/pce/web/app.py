@@ -335,14 +335,18 @@ def settings_screen(request: Request, key: str = ""):
 
 
 def setup_page(request: Request, first_run: bool, key_rejected: bool = False):
-    sample = settings.sample_dir()
+    """The pop-up and the Settings page. The data choice starts on what is saved: the sample, the user's
+    own folders, or nothing yet, so a new user picks one of the two."""
+    exports, company = settings.get("EXPORTS_DIR") or "", settings.get("COMPANY_FILES_DIR") or ""
+    mode = "sample" if settings.uses_sample() else "own" if exports or company else ""
+    data_label = {"sample": "built-in sample (products " + ", ".join(settings.SAMPLE_PRODUCTS) + ")",
+                  "own": f"your own files ({Path(exports).name or '?'} and {Path(company).name or '?'})",
+                  "": "not chosen yet"}[mode]
     return page(request, "setup.html", active="settings", first_run=first_run, key_rejected=key_rejected,
                 masked_key=settings.mask(settings.get("OPENAI_API_KEY")),
                 model=settings.get("LLM_MODEL") or llm.DEFAULT_MODEL,
                 models=[llm.DEFAULT_MODEL, llm.COMPARISON_MODEL],
-                exports=settings.get("EXPORTS_DIR") or "", company=settings.get("COMPANY_FILES_DIR") or "",
-                use_sample=settings.uses_sample(), sample_products=settings.SAMPLE_PRODUCTS,
-                sample_exports=sample / "exports", sample_company=sample / "company_files",
+                exports=exports, company=company, mode=mode, data_label=data_label,
                 from_env={name: settings.from_environment(name) for name in settings.NAMES},
                 settings_file=settings.settings_file())
 
@@ -370,7 +374,10 @@ def key_to_test(typed: str) -> str:
 
 @app.post("/api/settings/test-key", dependencies=[Depends(local_post)])
 def test_key(form: KeyTest) -> dict:
-    problem = llm.check_key(key_to_test(form.key), form.model)
+    key = key_to_test(form.key)
+    if not key:
+        return {"ok": False, "message": "Paste your API key first."}
+    problem = llm.check_key(key, form.model)
     if problem:
         return {"ok": False, "message": f"The test failed: {problem}."}
     return {"ok": True, "message": f"The key works and may use {form.model}."}
