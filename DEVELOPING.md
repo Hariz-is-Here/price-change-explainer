@@ -48,7 +48,7 @@ The first time, the pop-up asks for the key and the two folders. Point it at `..
 - **A product**: cards with the totals, a bar chart of what each item adds, the AI answer with its quotes, a "Needs a closer look" list (no reason recorded, some reasons missing, unexplained) and the items, largest change first. An item opens to show each supplier's price list rows with file, sheet and row. **Print** prints the answer with its quotes (items you opened print open). **Download Excel** gives the same facts in four sheets: summary, items, reasons and next year.
 - **Files**: every file the app read, the layout it found, the data rows it kept and the other lines (page headings, subtotals, blanks) it set aside. **Read and clean the files again** reads them again, for example after the item manager updates a price list.
 - **Data quality**: everything odd the cleaning found, with where it was found.
-- **Settings**: the same form as the first-run pop-up.
+- **Settings**: the same form as the first-run pop-up, with what is in use now at the top. A saved key is tested by itself when the page opens, so changing only the folders needs no extra click.
 
 The pages are plain Jinja templates with a little JavaScript. The bars are SVG drawn on the server, because the security headers allow no inline styles or scripts. A test checks that no template has any.
 

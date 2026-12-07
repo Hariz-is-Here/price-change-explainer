@@ -1,72 +1,103 @@
 {% extends "base.html" %}
-{% block title %}{{ "First-time setup" if first_run else "Settings" }}{% endblock %}
+{% block title %}{{ "Welcome" if first_run else "Settings" }}{% endblock %}
 {% block nav %}{% if not first_run %}{{ super() }}{% endif %}{% endblock %}
 {% block main %}
-<div class="backdrop">
-<section class="dialog" id="setup" role="dialog" aria-labelledby="setup-title"
-         data-use-sample="{{ 'yes' if use_sample else '' }}"
+<section class="setup" id="setup" aria-labelledby="setup-title"
+         data-mode="{{ mode }}" data-has-key="{{ 'yes' if masked_key else '' }}"
          data-save-url="{{ '/api/setup/save' if first_run else '/api/settings/save' }}">
-  <h1 id="setup-title">{{ "Before you start" if first_run else "Settings" }}</h1>
+  <h1 id="setup-title">{{ "Welcome" if first_run else "Settings" }}</h1>
+  <p class="lead">
+    {%- if first_run %}Two steps and you can see why each product's price changed since last year, item by item,
+    with each supplier's own reason.
+    {%- else %}Change the key, the model or the files the app reads.{% endif -%}
+  </p>
   {% if key_rejected %}
   <p class="alert bad">The AI service did not accept the saved key. It may have been revoked, or the account
     may be out of credit. Paste a new key, test it and save.</p>
   {% endif %}
-  <p class="hint">Saved on this computer only, in {{ settings_file }}.</p>
 
-  <h2>1. Your OpenAI API key</h2>
-  <p class="hint">Get a key at
-    <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">platform.openai.com/api-keys</a>.
-    The key is yours and your OpenAI account pays for each answer, about 0.005 USD per product.</p>
-  <label for="key">API key</label>
-  <div class="row">
-    <input id="key" type="password" autocomplete="off" spellcheck="false"
-           placeholder="{{ 'Saved key ' ~ masked_key ~ ', leave empty to keep it' if masked_key else 'Paste your key here' }}">
-    <button type="button" id="test-key">Test key</button>
-  </div>
-  <p class="status" id="key-status" role="status"></p>
-  {% if from_env.OPENAI_API_KEY %}
-  <p class="hint warn">An environment variable (for example in .env) sets the key. It comes first, so a key saved here is not used.</p>
+  {% if not first_run %}
+  <dl class="in-use">
+    <div><dt>Key</dt><dd>{{ masked_key or "none saved" }}</dd></div>
+    <div><dt>Data</dt><dd>{{ data_label }}</dd></div>
+    <div><dt>Model</dt><dd>{{ model }}</dd></div>
+  </dl>
   {% endif %}
-  <details>
-    <summary>Advanced</summary>
-    <label for="model">Model</label>
-    <input id="model" list="models" value="{{ model }}" spellcheck="false">
-    <datalist id="models">{% for name in models %}<option value="{{ name }}">{% endfor %}</datalist>
-    <p class="hint">{{ models[0] }} is the default. {{ models[1] }} is the model it was compared with.
-      Press Test key again after changing it.</p>
-  </details>
 
-  <h2>2. Your data</h2>
-  <div id="own-folders">
-    <p class="hint">Choose the two folders. The app only reads them and never changes a file.</p>
-    <label for="exports">Folder with the legacy system's export files</label>
+  <div class="step">
+    <h2><span class="step-no" aria-hidden="true">1</span> Your OpenAI key</h2>
+    <p class="hint">OpenAI writes the short summary for each product, paid from your own account (about 0.005 USD
+      per product). Get a key at
+      <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">platform.openai.com/api-keys</a>.</p>
+    <label for="key">API key</label>
     <div class="row">
-      <input id="exports" value="{{ exports }}" spellcheck="false" placeholder="for example C:\Capstone1\exports">
-      <button type="button" id="exports-browse">Browse</button>
+      <input id="key" type="password" autocomplete="off" spellcheck="false"
+             placeholder="{{ 'Saved key ' ~ masked_key ~ ', leave empty to keep it' if masked_key else 'Paste your key here' }}">
+      <button type="button" id="test-key">Test key</button>
     </div>
-    <p class="status" id="exports-status" role="status"></p>
-    {% if from_env.EXPORTS_DIR %}<p class="hint warn">An environment variable sets this folder, so it comes first.</p>{% endif %}
-
-    <label for="company">Folder with the company's own Excel files</label>
-    <div class="row">
-      <input id="company" value="{{ company }}" spellcheck="false" placeholder="for example C:\Capstone1\company_files">
-      <button type="button" id="company-browse">Browse</button>
-    </div>
-    <p class="status" id="company-status" role="status"></p>
-    {% if from_env.COMPANY_FILES_DIR %}<p class="hint warn">An environment variable sets this folder, so it comes first.</p>{% endif %}
-
-    <p>No legacy system? <button type="button" id="use-sample">Use sample data</button></p>
+    <p class="status" id="key-status" role="status"></p>
+    {% if from_env.OPENAI_API_KEY %}<p class="dev-note">Set in .env (developer setup), so a key saved here is not used.</p>{% endif %}
+    <details>
+      <summary>Advanced: choose the model</summary>
+      <label for="model">Model</label>
+      <input id="model" list="models" value="{{ model }}" spellcheck="false">
+      <datalist id="models">{% for name in models %}<option value="{{ name }}">{% endfor %}</datalist>
+      <p class="hint">{{ models[0] }} is the default. {{ models[1] }} is the model it was compared with.
+        Press Test key again after changing it.</p>
+    </details>
   </div>
-  <div id="sample-chosen" hidden>
-    <p class="status ok">Using the built-in sample: products {{ sample_products|join(", ") }}.
-      It is read from {{ sample_exports }} and {{ sample_company }}.</p>
-    <p><button type="button" id="use-own">Use my own folders instead</button></p>
+
+  <div class="step">
+    <h2><span class="step-no" aria-hidden="true">2</span> Your data</h2>
+    <div class="choices" role="group" aria-label="Which files to read">
+      <button type="button" class="choice" id="use-sample" aria-pressed="false">
+        <strong>Use sample data</strong>
+        <span>Try it straight away with 3 built-in products: two rice cookers and an air fryer.</span>
+      </button>
+      <button type="button" class="choice" id="use-own" aria-pressed="false">
+        <strong>Use my own files</strong>
+        <span>Choose the legacy system's export folder and the folder with the company's Excel files.</span>
+      </button>
+    </div>
+    <div id="own-folders" hidden>
+      <p class="hint">The app reads your files where they already are, on this computer. It only looks in the two
+        folders you choose here, and never copies, uploads or changes a file.</p>
+      <label for="exports">Folder with the legacy system's export files</label>
+      <p class="field-help" id="exports-help">The six files the legacy system saves from its EXPORT screen: SAP_EXPORT_BOM.csv,
+        SAP_EXPORT_COSTED_BOM.csv, SAP_EXPORT_PRICE_CONDITIONS.csv, SE16_LFA1.txt, SE16_MARA.txt and SE16_TCURR.txt.</p>
+      <div class="row">
+        <input id="exports" aria-describedby="exports-help" value="{{ exports }}" spellcheck="false" placeholder="for example C:\Capstone1\exports">
+        <button type="button" id="exports-browse">Choose folder</button>
+      </div>
+      <p class="status" id="exports-status" role="status"></p>
+      {% if from_env.EXPORTS_DIR %}<p class="dev-note">Set in .env (developer setup), so this folder wins.</p>{% endif %}
+
+      <label for="company">Folder with the company's own Excel files</label>
+      <p class="field-help" id="company-help">Last year's product BOMs (files starting with OldBOM_) and the supplier price lists
+        (files starting with PriceList_). Subfolders are fine.</p>
+      <div class="row">
+        <input id="company" aria-describedby="company-help" value="{{ company }}" spellcheck="false" placeholder="for example C:\Capstone1\company_files">
+        <button type="button" id="company-browse">Choose folder</button>
+      </div>
+      <p class="status" id="company-status" role="status"></p>
+      {% if from_env.COMPANY_FILES_DIR %}<p class="dev-note">Set in .env (developer setup), so this folder wins.</p>{% endif %}
+      <p class="hint">When a file changes later, press Read and clean the files again on the Files page.</p>
+    </div>
   </div>
 
   <div class="actions">
-    <button type="button" id="save" class="primary" disabled>Save and start</button>
-    <p class="status" id="save-status" role="status">Test the key first. Save and start stays off until the test passes.</p>
+    <ul class="checklist">
+      <li id="check-key">Key tested</li>
+      <li id="check-data">Data chosen</li>
+    </ul>
+    <button type="button" id="save" class="primary" disabled>{{ "Save and start" if first_run else "Save changes" }}</button>
   </div>
+  <p class="status" id="save-status" role="status"></p>
+
+  <details class="small-print">
+    <summary>Where are my settings kept?</summary>
+    <p class="hint">In {{ settings_file }}, on this computer only. After saving, the key is never shown again,
+      only its last 4 characters.</p>
+  </details>
 </section>
-</div>
 {% endblock %}

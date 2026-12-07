@@ -74,13 +74,22 @@ def test_the_sample_is_used_instead_of_the_folders():
 
 
 def test_first_run_sends_every_page_to_the_pop_up(client):
-    for path in ("/", "/product/200001", "/data-quality"):
+    for path in ("/", "/product/200001", "/product/200001/excel", "/files", "/data-quality"):
         response = client.get(path)
         assert response.status_code == 303 and response.headers["location"] == "/setup"
     page = client.get("/setup").text
-    for text in ("Test key", "Use sample data", "platform.openai.com/api-keys", "Advanced", 'type="password"'):
+    for text in ("Test key", "Use sample data", "Use my own files", "platform.openai.com/api-keys", "Advanced",
+                 'type="password"', 'data-mode=""', "Save and start"):
         assert text in page
     assert 'id="save" class="primary" disabled' in page
+
+
+def test_settings_page_shows_what_is_in_use(client, configured):
+    page = client.get("/settings").text
+    assert 'data-mode="own"' in page and "your own files (exports and company_files)" in page
+    assert "****6789" in page and "Save changes" in page and FAKE_KEY not in page
+    settings.save(settings.read_file() | {"USE_SAMPLE_DATA": "true"})
+    assert 'data-mode="sample"' in client.get("/settings").text
 
 
 def test_pages_have_security_headers(client):

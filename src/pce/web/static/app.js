@@ -31,14 +31,17 @@ function setupPage(root) {
   const save = document.getElementById("save");
   const saveStatus = document.getElementById("save-status");
   const folders = {exports: document.getElementById("exports"), company: document.getElementById("company")};
-  const state = {keyOk: false, exports: false, company: false, sample: root.dataset.useSample === "yes"};
+  const state = {keyOk: false, exports: false, company: false, mode: root.dataset.mode};
 
   function refresh() {
-    save.disabled = !(state.keyOk && (state.sample || (state.exports && state.company)));
+    const dataOk = state.mode === "sample" || (state.mode === "own" && state.exports && state.company);
+    save.disabled = !(state.keyOk && dataOk);
+    document.getElementById("check-key").classList.toggle("done", state.keyOk);
+    document.getElementById("check-data").classList.toggle("done", dataOk);
     if (!state.keyOk) {
-      show(saveStatus, "Test the key first. Save and start stays off until the test passes.");
-    } else if (save.disabled) {
-      show(saveStatus, "Now choose the two folders, or use the sample data.");
+      show(saveStatus, "Paste your key and press Test key.");
+    } else if (!dataOk) {
+      show(saveStatus, state.mode === "own" ? "Choose both folders." : "Now choose which files to read.");
     } else {
       show(saveStatus, "Ready.", true);
     }
@@ -70,10 +73,11 @@ function setupPage(root) {
     }
   }
 
-  function useSample(on) {
-    state.sample = on;
-    document.getElementById("own-folders").hidden = on;
-    document.getElementById("sample-chosen").hidden = !on;
+  function choose(mode) {
+    state.mode = mode;
+    document.getElementById("use-sample").setAttribute("aria-pressed", String(mode === "sample"));
+    document.getElementById("use-own").setAttribute("aria-pressed", String(mode === "own"));
+    document.getElementById("own-folders").hidden = mode !== "own";
     refresh();
   }
 
@@ -85,7 +89,7 @@ function setupPage(root) {
       model: model.value,
       exports: folders.exports.value,
       company: folders.company.value,
-      use_sample: state.sample,
+      use_sample: state.mode === "sample",
     });
     if (result.ok) {
       key.value = "";
@@ -100,6 +104,7 @@ function setupPage(root) {
   key.addEventListener("input", () => { state.keyOk = false; refresh(); });
   model.addEventListener("input", () => { state.keyOk = false; refresh(); });
   key.addEventListener("keydown", (event) => { if (event.key === "Enter") testKey(); });
+  key.addEventListener("paste", () => setTimeout(testKey, 0));
   document.getElementById("test-key").addEventListener("click", testKey);
   for (const kind of ["exports", "company"]) {
     folders[kind].addEventListener("change", () => checkFolder(kind));
@@ -108,10 +113,13 @@ function setupPage(root) {
       checkFolder(kind);
     }
   }
-  document.getElementById("use-sample").addEventListener("click", () => useSample(true));
-  document.getElementById("use-own").addEventListener("click", () => useSample(false));
+  document.getElementById("use-sample").addEventListener("click", () => choose("sample"));
+  document.getElementById("use-own").addEventListener("click", () => choose("own"));
   save.addEventListener("click", saveAll);
-  useSample(state.sample);
+  choose(state.mode);
+  if (root.dataset.hasKey === "yes") {
+    testKey();
+  }
 }
 
 function explainButton(button) {
