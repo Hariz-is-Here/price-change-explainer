@@ -49,7 +49,7 @@ _SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 class FileRead:
     file: str
     kind: str
-    status: str  # "read", "refused", "failed" or "missing"
+    status: str
     detail: str = ""
     line_counts: dict = field(default_factory=dict)
 
@@ -69,7 +69,7 @@ class CleanData:
     fx_rates: list[FxRate] = field(default_factory=list)
     old_boms: dict[str, OldBom] = field(default_factory=dict)
     price_entries: list[PriceEntry] = field(default_factory=list)
-    matches: dict[str, SupplierMatch] = field(default_factory=dict)  # supplier name as written -> match
+    matches: dict[str, SupplierMatch] = field(default_factory=dict)
     entries_by_key: EntriesByKey = field(default_factory=dict)
     unit_cost_checks: list[UnitCostCheck] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
@@ -83,8 +83,6 @@ class CleanData:
         return sorted((c for c in self.conditions if c.material == material and c.vendor == vendor),
                       key=lambda c: c.valid_from)
 
-
-# ---------- Loading ----------
 
 def load(exports_dir: Path, company_dir: Path) -> CleanData:
     data = CleanData(Path(exports_dir), Path(company_dir))
@@ -127,7 +125,7 @@ def _read_safely(data: CleanData, path: Path, kind: str, reader):
         return None
     try:
         return reader(path)
-    except Exception as error:  # a damaged file must not crash the whole run
+    except Exception as error:
         data.files.append(FileRead(path.name, kind, "failed", str(error)))
         data.issues.append(Issue("error", "file_failed", f"{path.name}: could not be read ({error})"))
         return None
@@ -191,8 +189,6 @@ def _load_company_files(data: CleanData) -> None:
             data.issues.append(Issue("info", "file_ignored", f"{path.name}: not an old BOM or a price list, ignored"))
 
 
-# ---------- Matching and checks across files ----------
-
 def _match_suppliers(data: CleanData) -> None:
     matcher = SupplierMatcher({v.vendor: v.name for v in data.vendors.values()})
     rows = [(s.supplier_raw, s.source) for bom in data.old_boms.values() for item in bom.items for s in item.suppliers]
@@ -240,7 +236,6 @@ def _cross_checks(data: CleanData) -> None:
         data.issues.append(Issue("warning", "bom_files_differ",
                                  "SAP_EXPORT_BOM and SAP_EXPORT_COSTED_BOM do not list the same items and quantities"))
 
-    # Where a price list has an old price, it should be the supplier's previous price.
     for (material, vendor), entries in data.entries_by_key.items():
         priced = [e for e in entries if e.price is not None]
         for before, after in zip(priced, priced[1:]):
@@ -250,7 +245,6 @@ def _cross_checks(data: CleanData) -> None:
                     f"item {material}, vendor {vendor}: old price {after.old_price}, "
                     f"but the previous row (row {before.source.row}) says {before.price}", after.source))
 
-    # Suppliers in a price list that SAP does not buy this item from.
     sap_pairs = {(c.material, c.vendor) for c in data.conditions}
     for (material, vendor), entries in data.entries_by_key.items():
         if data.conditions and (material, vendor) not in sap_pairs:
@@ -272,7 +266,7 @@ def _check_history_against_sap(data: CleanData) -> None:
     for (material, vendor), entries in data.entries_by_key.items():
         conditions = data.sap_prices(material, vendor)
         if not conditions:
-            continue  # already reported as no_sap_price
+            continue
         for entry in entries:
             if entry.pending or entry.effective > data.costing_date:
                 continue
@@ -323,9 +317,9 @@ def _check_old_bom_prices(data: CleanData) -> None:
                         f"price list has {entry.price} {entry.currency} ({entry.source})", s.source))
 
 
-# ---------- Writing the clean tables ----------
-
 def _cell(value: object) -> str:
+    """One CSV cell. Text starting with = + - or @ gets a ' in front, because Excel could run it
+    as a formula when the CSV is opened."""
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -333,7 +327,6 @@ def _cell(value: object) -> str:
     if isinstance(value, (Decimal, int, float, date)):
         return str(value)
     text = str(value)
-    # A cell starting with = + - or @ could run as a formula when the CSV is opened in Excel.
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
@@ -355,7 +348,7 @@ def write_csv(path: Path, header: list[str], rows: list[list]) -> Path:
 
 def write_clean_files(data: CleanData, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    match = lambda raw: data.matches.get(raw, SupplierMatch(None, "", 0))  # noqa: E731
+    match = lambda raw: data.matches.get(raw, SupplierMatch(None, "", 0))
     written = [
         write_csv(out_dir / "sap_bom.csv",
                ["product", "product_description", "item_no", "material", "material_description", "qty", "uom",

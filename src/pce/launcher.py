@@ -1,6 +1,8 @@
 """Starts the app on this computer and opens it in the browser.
 
 The console window that opens is the app: closing it stops the app.
+It listens on 127.0.0.1 only, so other computers on the network can never reach it.
+Port 8080 is taken by the legacy SAP system, so it prefers 8765 and falls back to any free port.
 """
 
 import argparse
@@ -13,9 +15,7 @@ import uvicorn
 from pce import __version__
 from pce.web.app import app
 
-# Local only: other computers on the network can never reach the app.
 HOST = "127.0.0.1"
-# 8080 is already used by the legacy SAP system, so we prefer another port.
 PREFERRED_PORT = 8765
 
 
@@ -26,9 +26,9 @@ def find_free_port(preferred: int = PREFERRED_PORT) -> int:
             s.bind((HOST, preferred))
             return preferred
         except OSError:
-            pass  # someone else is using it
+            pass
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind((HOST, 0))  # port 0 asks Windows for any free port
+        s.bind((HOST, 0))
         return s.getsockname()[1]
 
 
@@ -48,7 +48,6 @@ def main(argv: list[str] | None = None) -> None:
     print("Close this window to stop it.")
 
     if not args.no_browser:
-        # Wait a moment so the server is listening before the browser asks for the page.
         threading.Timer(1.5, webbrowser.open, args=[url]).start()
 
     uvicorn.run(app, host=HOST, port=port, log_level="warning")

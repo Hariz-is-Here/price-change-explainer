@@ -93,7 +93,7 @@ def read_vendors(path: Path) -> tuple[list[Vendor], Se16Table]:
 @dataclass(frozen=True)
 class Material:
     material: str
-    material_type: str  # ROH = purchased item, VERP = packaging, FERT = finished product
+    material_type: str
     group: str
     description: str
     uom: str
@@ -115,7 +115,7 @@ class FxRate:
     from_currency: str
     to_currency: str
     valid_from: date
-    rate: Decimal  # how many to_currency for 1 from_currency
+    rate: Decimal
     source: Source
 
 
@@ -134,7 +134,6 @@ def read_fx_rates(path: Path) -> tuple[list[FxRate], Se16Table]:
     if _require(table, ["KURST", "FCURR", "TCURR", "GDATU", "UKURS", "FFACT", "TFACT"]):
         for row, source in table.rows:
             try:
-                # FFACT units of FCURR = UKURS x TFACT units of TCURR (all factors are 1 today).
                 rate = Decimal(row["UKURS"].replace(",", ".")) * Decimal(row["TFACT"]) / Decimal(row["FFACT"])
                 rates.append(FxRate(row["FCURR"], row["TCURR"], inverted_date(row["GDATU"]), rate, source))
             except (ValueError, InvalidOperation, ZeroDivisionError) as error:

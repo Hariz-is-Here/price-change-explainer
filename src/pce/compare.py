@@ -55,10 +55,19 @@ def remark_status(remark: str | None) -> str:
 
 @dataclass(frozen=True)
 class Evidence:
-    """One price list row that helps explain an item, and where it came from."""
+    """One price list row that helps explain an item, and where it came from.
 
-    id: str  # E1, E2, ... unique within one product
-    kind: str  # "price change", "no change", "first price", "no reply yet" or "upcoming" (after SAP's costing)
+    id is E1, E2, ... and unique within one product. kind is "price change", "no change",
+    "first price", "no reply yet", or "upcoming" for a row dated after SAP's costing (the 2027 prices).
+    change_pct is per piece, against the supplier's previous confirmed price.
+    The remark is kept exactly as written, only trimmed. It is supplier text, so it is data and never
+    an instruction. remark_status is "written" or "blank", and uncertain means it ends with '?'.
+    no_reply_yet means a yellow row or no price: the supplier has not confirmed.
+    sap_note says where SAP disagrees with this row.
+    """
+
+    id: str
+    kind: str
     material: str
     vendor: str
     supplier_as_written: str
@@ -67,45 +76,61 @@ class Evidence:
     currency: str
     per: Decimal
     previous_price: Decimal | None
-    change_pct: Decimal | None  # per piece, against the supplier's previous confirmed price
-    remark: str | None  # exactly as written, trimmed. Supplier text: data, never instructions
-    remark_status: str  # "written" or "blank"
-    uncertain: bool  # the remark ends with '?'
-    no_reply_yet: bool  # yellow row or no price: the supplier has not confirmed
-    sap_note: str | None  # where SAP disagrees with this row
+    change_pct: Decimal | None
+    remark: str | None
+    remark_status: str
+    uncertain: bool
+    no_reply_yet: bool
+    sap_note: str | None
     source: Source
 
 
 @dataclass(frozen=True)
 class SupplierChange:
-    """One supplier of one item: last year's price, the price SAP uses now, and the rows in between."""
+    """One supplier of one item: last year's price, the price SAP uses now, and the rows in between.
+
+    old is the row in last year's BOM (None for a new supplier). new is the price SAP costs with now
+    (None when the supplier was dropped). price_effect and exchange_effect are the MYR this supplier
+    adds to the item's change, as its share of the average.
+    reason_status is "no change", "reason given", "some reasons missing", "no reason recorded",
+    "unexplained" (the price moved but the price list has no row for it), "added" or "dropped".
+    evidence holds the price list rows between the two costing dates, upcoming the rows after SAP's
+    costing date. upcoming_effect is the MYR change on the item if the latest confirmed quote applies,
+    at today's rate.
+    """
 
     vendor: str
     vendor_name: str
-    old: OldSupplierPrice | None  # the row in last year's BOM (None when the supplier is new)
-    new: SupplierCost | None  # the price SAP costs with now (None when the supplier was dropped)
+    old: OldSupplierPrice | None
+    new: SupplierCost | None
     old_rate: Decimal | None
     new_rate: Decimal | None
-    price_effect: Decimal  # MYR this supplier adds to the item's change (its share of the average)
+    price_effect: Decimal
     exchange_effect: Decimal
-    # "no change", "reason given", "some reasons missing", "no reason recorded", "unexplained", "added" or "dropped"
     reason_status: str
-    evidence: tuple[Evidence, ...]  # price list rows between the two costing dates
-    upcoming: tuple[Evidence, ...]  # rows dated after SAP's costing date (the 2027 quotes)
-    upcoming_effect: Decimal | None  # MYR change on the item if the latest confirmed quote applies, at today's rate
+    evidence: tuple[Evidence, ...]
+    upcoming: tuple[Evidence, ...]
+    upcoming_effect: Decimal | None
 
 
 @dataclass
 class ItemChange:
+    """One item of the product, last year against now.
+
+    status is "up", "down", "same", "new item" or "removed". old_value is 0 for a new item and
+    new_value is 0 for an item that is gone. old_source is the item's row in last year's BOM,
+    new_source the line in SAP's costed BOM. share_of_change is the item's % of the product's change.
+    """
+
     material: str
     description: str
-    status: str  # "up", "down", "same", "new item" or "removed"
+    status: str
     old_qty: Decimal | None
     new_qty: Decimal | None
     old_unit_cost: Decimal | None
     new_unit_cost: Decimal | None
-    old_value: Decimal  # 0 when the item is new
-    new_value: Decimal  # 0 when the item is gone
+    old_value: Decimal
+    new_value: Decimal
     change: Decimal
     price_effect: Decimal
     exchange_effect: Decimal
@@ -114,9 +139,9 @@ class ItemChange:
     rounding: Decimal
     suppliers: list[SupplierChange]
     notes: list[str]
-    old_source: Source | None  # the item's row in last year's BOM
-    new_source: Source | None  # the line in SAP's costed BOM
-    share_of_change: Decimal | None = None  # % of the product's change
+    old_source: Source | None
+    new_source: Source | None
+    share_of_change: Decimal | None = None
 
     @property
     def parts_add_up(self) -> bool:
@@ -126,31 +151,43 @@ class ItemChange:
 
 @dataclass(frozen=True)
 class RateChange:
+    """One currency's rate last year and now. The old rate comes from last year's BOM (its FX sheet,
+    or TCURR when the sheet has no rate). The new one is the TCURR line SAP used."""
+
     currency: str
     old_rate: Decimal | None
-    old_source: Source | None  # last year's BOM, FX sheet (or TCURR when the sheet has no rate)
+    old_source: Source | None
     new_rate: Decimal | None
-    new_source: Source | None  # the TCURR line SAP used
+    new_source: Source | None
 
 
 @dataclass
 class ProductComparison:
+    """One product: last year's BOM against SAP's costing now.
+
+    old_total is TOTAL MATERIAL COST in last year's BOM, new_total the material cost in SAP's costed BOM.
+    labour_rate and overhead_rate are shares of material cost in last year's BOM (0.08 = 8%).
+    new_product_cost is an estimate: this year's material cost with last year's labour and overhead rates.
+    upcoming_effect is the MYR change if every confirmed 2027 quote applies, at today's exchange rates.
+    quotes_waiting counts the 2027 rows where the supplier has not replied yet.
+    """
+
     product: str
     description: str
     old_date: date
     new_date: date
-    old_total: Decimal  # TOTAL MATERIAL COST in last year's BOM
-    new_total: Decimal  # material cost in SAP's costed BOM
+    old_total: Decimal
+    new_total: Decimal
     change: Decimal
     change_pct: Decimal | None
     items: list[ItemChange]
     rates: list[RateChange]
-    labour_rate: Decimal | None  # labour as a share of material cost in last year's BOM (0.08 = 8%)
+    labour_rate: Decimal | None
     overhead_rate: Decimal | None
     old_product_cost: Decimal | None
-    new_product_cost: Decimal | None  # an estimate: this year's material cost with last year's labour and overhead rates
-    upcoming_effect: Decimal  # MYR if every confirmed 2027 quote applies, at today's exchange rates
-    quotes_waiting: int  # upcoming rows where the supplier has not replied yet
+    new_product_cost: Decimal | None
+    upcoming_effect: Decimal
+    quotes_waiting: int
     old_source: Source | None
     new_source: Source
 
@@ -163,8 +200,6 @@ class ProductComparison:
         """The item changes add up exactly to the product change, and each item's parts to its change."""
         return self.total("change") == self.change and all(item.parts_add_up for item in self.items)
 
-
-# ---------- Building the comparison ----------
 
 def compare_products(data: CleanData, products: list[str] | None = None) -> tuple[list[ProductComparison], list[str]]:
     """Compare the given products (all of them when None). Returns the results and the products left out."""
@@ -250,8 +285,6 @@ class _ProductBuilder:
             new_source=new_source,
         )
 
-    # ----- one item -----
-
     def item(self, material: str, olds: list[OldBomItem], news: list[CostedLine],
              check: UnitCostCheck | None) -> ItemChange:
         old, new = (olds[0] if olds else None), (news[0] if news else None)
@@ -333,15 +366,13 @@ class _ProductBuilder:
         return RateChange(currency, self.old_rate(currency), old_source,
                           new_row.rate if new_row else None, new_row.source if new_row else None)
 
-    # ----- one supplier of one item -----
-
     def supplier(self, material: str, vendor: str, old: OldSupplierPrice | None, new: SupplierCost | None,
                  qty: Decimal | None, n_suppliers: int, split: bool, notes: list[str]) -> SupplierChange:
         data = self.data
         name = data.vendors[vendor].name if vendor in data.vendors else (old.supplier_raw if old else vendor)
         price_effect = exchange_effect = Decimal(0)
         if split and old and new:
-            share = qty / n_suppliers  # unit cost is the simple average of the suppliers
+            share = qty / n_suppliers
             old_myr = old.price / old.per * self.old_rate(old.currency)
             new_at_old_rate = new.price / new.per * self.old_rate(new.currency)
             price_effect = round_to((new_at_old_rate - old_myr) * share, "0.000001")
@@ -359,7 +390,7 @@ class _ProductBuilder:
         else:
             written = [e.remark_status == "written" for e in evidence if e.kind in ("price change", "first price")]
             if not written:
-                status = "unexplained"  # the price moved, but the price list has no change row for it
+                status = "unexplained"
             elif all(written):
                 status = "reason given"
             elif any(written):
@@ -399,7 +430,7 @@ class _ProductBuilder:
         default_per = conditions[-1].per if conditions else Decimal(1)
         between, upcoming = [], []
         previous: tuple[PriceEntry, Decimal] | None = None
-        for entry in entries:  # oldest first
+        for entry in entries:
             per = entry.per or default_per
             if self.old_day < entry.effective <= self.new_day:
                 between.append(self.one_evidence(entry, per, previous, conditions, after=False))

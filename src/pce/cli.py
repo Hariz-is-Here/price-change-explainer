@@ -62,7 +62,7 @@ def _compare(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0].startswith("-"):
-        launcher.main(argv)  # no command: start the app
+        launcher.main(argv)
         return 0
 
     parser = argparse.ArgumentParser(prog="python -m pce")

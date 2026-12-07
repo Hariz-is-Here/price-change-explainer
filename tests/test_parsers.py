@@ -19,9 +19,9 @@ from pce.readers.common import (
 
 @pytest.mark.parametrize("text, expected", [
     ("0,72196", Decimal("0.72196")),
-    ("3,45-", Decimal("-3.45")),  # SAP puts the minus at the end
-    ("1.234,50", Decimal("1234.50")),  # dot for thousands
-    ("1.000", Decimal("1000")),  # 'per 1.000' in the price conditions
+    ("3,45-", Decimal("-3.45")),
+    ("1.234,50", Decimal("1234.50")),
+    ("1.000", Decimal("1000")),
     ("  ", None),
 ])
 def test_sap_number(text, expected):
@@ -41,7 +41,7 @@ def test_sap_date_keeps_the_no_end_date():
 @pytest.mark.parametrize("code, expected", [
     ("000000000000100005", "100005"),
     ("0000100001", "100001"),
-    (100005.0, "100005"),  # a number cell in Excel
+    (100005.0, "100005"),
     ("0000", "0"),
 ])
 def test_strip_zeros(code, expected):
@@ -52,9 +52,9 @@ def test_strip_zeros(code, expected):
     (datetime(2026, 1, 1, 0, 0), date(2026, 1, 1)),
     ("01-Oct-25", date(2025, 10, 1)),
     ("01-Jan-2025", date(2025, 1, 1)),
-    ("01/02/2026", date(2026, 2, 1)),  # day first, as in Malaysia
+    ("01/02/2026", date(2026, 2, 1)),
     ("01.07.2026", date(2026, 7, 1)),
-    (46023, date(2026, 1, 1)),  # a date cell that lost its format
+    (46023, date(2026, 1, 1)),
     ("", None),
     (None, None),
 ])
@@ -68,7 +68,7 @@ def test_excel_date_rejects_other_text():
 
 
 def test_to_decimal_keeps_the_digits_as_shown():
-    assert to_decimal(0.1117) == Decimal("0.1117")  # not 0.11169999999...
+    assert to_decimal(0.1117) == Decimal("0.1117")
     assert to_decimal("1,234.5") == Decimal("1234.5")
     with pytest.raises(ValueError):
         to_decimal(True)

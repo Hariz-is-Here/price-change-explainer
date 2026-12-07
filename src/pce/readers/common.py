@@ -19,8 +19,8 @@ class Source:
     """Where a value came from, so every number and remark can be traced back."""
 
     file: str
-    sheet: str  # empty for text files
-    row: int  # line number in a text file, row number in a spreadsheet
+    sheet: str
+    row: int
 
     def __str__(self) -> str:
         if self.sheet:
@@ -30,10 +30,13 @@ class Source:
 
 @dataclass(frozen=True)
 class Issue:
-    """Something odd in the data. It is reported, never quietly fixed or dropped."""
+    """Something odd in the data. It is reported, never quietly fixed or dropped.
 
-    severity: str  # "error", "warning" or "info"
-    check: str  # short name of the check, for example "unmatched_supplier"
+    severity is "error", "warning" or "info". check is a short name, for example "unmatched_supplier".
+    """
+
+    severity: str
+    check: str
     message: str
     source: Source | None = None
 
@@ -55,9 +58,6 @@ def strip_zeros(code: object) -> str:
         code = int(code)
     text = str(code).strip()
     return text.lstrip("0") or "0"
-
-
-# ---------- SAP list output ----------
 
 
 def parse_sap_number(text: str) -> Decimal | None:
@@ -82,9 +82,6 @@ def parse_sap_date(text: str) -> date | None:
     return datetime.strptime(s, "%d.%m.%Y").date()
 
 
-# ---------- Spreadsheet cells ----------
-
-# Dates in the company files come in several forms. Day comes first, as in Malaysia.
 _DATE_FORMATS = ("%d-%b-%y", "%d-%b-%Y", "%d/%m/%Y", "%d/%m/%y", "%d.%m.%Y", "%Y-%m-%d")
 
 
@@ -97,7 +94,7 @@ def parse_excel_date(value: object) -> date | None:
     if isinstance(value, date):
         return value
     if isinstance(value, (int, float)) and not isinstance(value, bool) and 20000 < value < 80000:
-        return from_excel(value).date()  # a date cell that lost its date format
+        return from_excel(value).date()
     if isinstance(value, str):
         s = value.strip()
         if not s:

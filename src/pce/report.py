@@ -16,7 +16,6 @@ from pce.clean import SOURCE_COLUMNS, source_cells, write_csv
 from pce.compare import Evidence, ItemChange, ProductComparison, SupplierChange
 from pce.readers.common import Source
 
-# The parts of a change: (field, words for the product line, short word for the item lines)
 PARTS = [("price_effect", "supplier prices", "price"), ("exchange_effect", "exchange rates", "rate"),
          ("quantity_effect", "quantities", "qty"), ("other_effect", "new, removed or re-sourced items", "other"),
          ("rounding", "rounding", "rounding")]
@@ -39,8 +38,6 @@ def count_of(n: int, word: str, words: str) -> str:
 def _date(day: date) -> str:
     return f"{day:%d.%m.%Y}"
 
-
-# ---------- Text report ----------
 
 def text_report(c: ProductComparison) -> str:
     lines: list[str] = []
@@ -72,7 +69,7 @@ def text_report(c: ProductComparison) -> str:
             f"{r.currency} {r.old_rate} -> {r.new_rate}" for r in c.rates))
 
     quotes = [(item, s, e) for item in c.items for s in item.suppliers for e in s.upcoming
-              if e.no_reply_yet or e.change_pct]  # quotes that change the price, or have no reply yet
+              if e.no_reply_yet or e.change_pct]
     add("")
     add(f"Next: the quotes dated after {_date(c.new_date)} would change the material cost by "
         f"{signed(c.upcoming_effect)} MYR at today's exchange rates. "
@@ -122,8 +119,6 @@ def _evidence_line(e: Evidence) -> str:
         text += f"\n          SAP: {e.sap_note}"
     return text
 
-
-# ---------- Files ----------
 
 def plain(value: object) -> object:
     """Turn the comparison into JSON-ready values. Money stays exact: Decimals are written as text."""

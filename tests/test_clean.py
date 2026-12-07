@@ -26,7 +26,6 @@ def test_everything_is_read_and_every_unit_cost_rebuilds(source_folders):
     assert list(data.old_boms) == ["200001"] and len(data.price_entries) == 8
     assert data.costing_date == date(2026, 12, 1)
     assert all(check.matches for check in data.unit_cost_checks) and len(data.unit_cost_checks) == 2
-    # The only finding: a supplier in a price list that is not in SAP's vendor list.
     assert checks(data) == {"unmatched_supplier"}
 
 
@@ -50,12 +49,12 @@ def test_text_that_excel_would_run_as_a_formula_is_made_harmless():
     assert _cell("=HYPERLINK(\"http://example.com\")") == "'=HYPERLINK(\"http://example.com\")"
     assert _cell("@SUM(A1)") == "'@SUM(A1)"
     assert _cell("Volume discount") == "Volume discount"
-    assert _cell(Decimal("-0.035")) == "-0.035"  # numbers are not touched
+    assert _cell(Decimal("-0.035")) == "-0.035"
 
 
 def test_price_list_and_sap_disagree_on_the_same_date(source_folders):
     _, company = source_folders
-    set_cell(company / "price_lists" / "PriceList_100005_SEAL_RING.xlsx", "D6", 0.1866)  # SAP has 0.17
+    set_cell(company / "price_lists" / "PriceList_100005_SEAL_RING.xlsx", "D6", 0.1866)
     data = load(*source_folders)
     assert {"sap_price_differs", "sap_price_used"} <= checks(data)
 
@@ -63,7 +62,7 @@ def test_price_list_and_sap_disagree_on_the_same_date(source_folders):
 def test_price_change_that_sap_never_got(source_folders):
     _, company = source_folders
     add_row(company / "price_lists" / "PriceList_100005_SEAL_RING.xlsx",
-            [date(2026, 7, 1), "Shenzhen Bright", "USD", 0.1850, "freight up"])  # SAP stays at 0.17
+            [date(2026, 7, 1), "Shenzhen Bright", "USD", 0.1850, "freight up"])
     data = load(*source_folders)
     assert "change_not_in_sap" in checks(data)
 

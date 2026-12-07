@@ -3,6 +3,10 @@
 The real files are small (under 100 KB). Limits are generous for real data but stop
 files that are the wrong type, far too big, or built to attack the reader.
 Formulas are handled in the readers: they are never run.
+
+An .xlsx is a zip file, so its unpacked size is checked too. A compression ratio over 100 is far
+beyond any real spreadsheet and typical of a 'zip bomb'. openpyxl uses defusedxml when it is
+installed (that is why it is in pyproject.toml), so a booby-trapped file can't attack the XML parser.
 """
 
 from __future__ import annotations
@@ -11,9 +15,9 @@ import zipfile
 from pathlib import Path
 
 ALLOWED_TYPES = {".csv", ".txt", ".xlsx"}
-MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MB
-MAX_UNZIPPED_BYTES = 100 * 1024 * 1024  # an .xlsx is a zip; this is its size once unpacked
-MAX_COMPRESSION_RATIO = 100  # far more than real spreadsheets; typical of a 'zip bomb'
+MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_UNZIPPED_BYTES = 100 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 100
 
 
 def is_excel_temp_file(path: Path) -> bool:

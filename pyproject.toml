@@ -9,17 +9,14 @@ description = "Explains why a product's price changed, using the legacy SAP expo
 requires-python = ">=3.14"
 license = "MIT"
 authors = [{ name = "Muhammad Hariz Bin Zulkarnain" }]
-# Exact versions, so every build and every installer uses the same libraries.
 dependencies = [
     "fastapi==0.165.2",
     "uvicorn==0.55.0",
     "openpyxl==3.1.5",
-    # openpyxl uses defusedxml when it is installed, so a booby-trapped spreadsheet cannot attack the XML parser.
     "defusedxml==0.7.1",
 ]
 
 [project.optional-dependencies]
-# Only needed by developers: tests and the installer build.
 dev = [
     "pytest==9.2.0",
     "httpx2==2.18.0",
@@ -27,7 +24,6 @@ dev = [
 ]
 
 [tool.setuptools.dynamic]
-# The version lives in one place: src/pce/__init__.py
 version = { attr = "pce.__version__" }
 
 [tool.setuptools.packages.find]
@@ -35,4 +31,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]  # so tests can import make_files.py
+pythonpath = ["tests"]
