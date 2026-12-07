@@ -1,0 +1,233 @@
+"""The app's pages, the first-run pop-up and its guards. The AI service and the key test are stand-ins."""
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from make_files import set_cell
+from pce import llm, settings
+from pce.explain import Reply
+from pce.web.app import TOKEN, app
+from test_explain import fake_model, good_answer
+
+FAKE_KEY = "sk-fake-test-key-123456789"
+LOCAL = "http://127.0.0.1:8765"
+HEADERS = {"X-PCE-Token": TOKEN}
+
+
+@pytest.fixture
+def client():
+    return TestClient(app, base_url=LOCAL, client=("127.0.0.1", 50000), follow_redirects=False)
+
+
+@pytest.fixture
+def key_passes(monkeypatch):
+    tested = []
+
+    def check_key(api_key, model):
+        tested.append((api_key, model))
+        return None
+
+    monkeypatch.setattr(llm, "check_key", check_key)
+    return tested
+
+
+@pytest.fixture
+def configured(source_folders):
+    exports, company = source_folders
+    settings.save({"OPENAI_API_KEY": FAKE_KEY, "LLM_MODEL": "gpt-6-luna",
+                   "EXPORTS_DIR": str(exports), "COMPANY_FILES_DIR": str(company)})
+    return exports, company
+
+
+def test_settings_come_from_the_environment_first_then_the_file(monkeypatch):
+    assert settings.get("LLM_MODEL") is None and not settings.is_configured()
+    settings.save({"LLM_MODEL": "from-file", "EXPORTS_DIR": ""})
+    assert settings.get("LLM_MODEL") == "from-file" and "EXPORTS_DIR" not in settings.read_file()
+    monkeypatch.setenv("LLM_MODEL", "from-env")
+    assert settings.get("LLM_MODEL") == "from-env" and settings.from_environment("LLM_MODEL")
+    monkeypatch.setenv("LLM_MODEL", "")
+    assert settings.get("LLM_MODEL") == "from-file"
+
+
+def test_a_broken_settings_file_counts_as_empty():
+    settings.settings_file().parent.mkdir(parents=True)
+    settings.settings_file().write_text("{not json", encoding="utf-8")
+    assert settings.read_file() == {} and not settings.is_configured()
+
+
+def test_the_key_is_masked_to_its_last_four_characters():
+    assert settings.mask(FAKE_KEY) == "****6789"
+    assert settings.mask("short-key") == "****" and settings.mask(None) == ""
+
+
+def test_the_sample_is_used_instead_of_the_folders():
+    settings.save({"USE_SAMPLE_DATA": "true", "EXPORTS_DIR": "C:/somewhere/else"})
+    exports, company = settings.folders()
+    assert exports == settings.sample_dir() / "exports" and company == settings.sample_dir() / "company_files"
+
+
+def test_first_run_sends_every_page_to_the_pop_up(client):
+    for path in ("/", "/product/200001", "/data-quality"):
+        response = client.get(path)
+        assert response.status_code == 303 and response.headers["location"] == "/setup"
+    page = client.get("/setup").text
+    for text in ("Test key", "Use sample data", "platform.openai.com/api-keys", "Advanced", 'type="password"'):
+        assert text in page
+    assert 'id="save" class="primary" disabled' in page
+
+
+def test_pages_have_security_headers(client):
+    headers = client.get("/setup").headers
+    assert "script-src 'self'" in headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["x-frame-options"] == "DENY" and headers["x-content-type-options"] == "nosniff"
+
+
+def test_another_host_name_is_refused():
+    response = TestClient(app, base_url="http://attacker.example").get("/setup")
+    assert response.status_code == 400
+
+
+def test_posts_need_this_computer_and_the_page_token(key_passes):
+    body = {"key": FAKE_KEY, "model": "gpt-6-luna"}
+    local = TestClient(app, base_url=LOCAL, client=("127.0.0.1", 50000))
+    assert local.post("/api/settings/test-key", json=body).status_code == 403
+    assert local.post("/api/settings/test-key", json=body, headers={"X-PCE-Token": "guess"}).status_code == 403
+    remote = TestClient(app, base_url=LOCAL, client=("192.168.1.20", 50000))
+    assert remote.post("/api/settings/test-key", json=body, headers=HEADERS).status_code == 403
+    assert key_passes == []
+    assert local.post("/api/settings/test-key", json=body, headers=HEADERS).json()["ok"]
+
+
+def test_test_key_says_why_a_key_failed(client, monkeypatch):
+    monkeypatch.setattr(llm, "check_key", lambda key, model: llm.KEY_REJECTED)
+    result = client.post("/api/settings/test-key", json={"key": FAKE_KEY}, headers=HEADERS).json()
+    assert result == {"ok": False, "message": "Not accepted: the API key was not accepted."}
+
+
+def test_a_strange_model_name_is_refused(client, key_passes):
+    response = client.post("/api/settings/test-key", json={"key": FAKE_KEY, "model": "gpt<script>"}, headers=HEADERS)
+    assert response.status_code == 422 and key_passes == []
+
+
+def test_folder_check_says_what_it_found(client, source_folders, tmp_path):
+    exports, company = source_folders
+    (tmp_path / "empty").mkdir()
+
+    def check(kind, path):
+        return client.post("/api/settings/check-folder", json={"kind": kind, "path": str(path)}, headers=HEADERS).json()
+
+    assert check("exports", exports) == {"ok": True, "message": "Found all 6 export files from the legacy system."}
+    assert check("company", company) == {"ok": True, "message": "Found 1 old product BOM file and 2 price lists."}
+    wrong = check("exports", company)
+    assert not wrong["ok"] and "Found 0 of the 6" in wrong["message"] and "company's Excel files" in wrong["message"]
+    assert "the export files" in check("company", exports)["message"]
+    assert check("company", tmp_path / "empty")["message"] == "This folder is empty."
+    assert check("exports", tmp_path / "missing")["message"] == "This folder does not exist."
+    assert check("exports", "")["message"] == "Choose a folder."
+
+
+def test_save_writes_settings_and_never_sends_the_key_back(client, source_folders, key_passes):
+    exports, company = source_folders
+    form = {"key": FAKE_KEY, "model": "gpt-6-luna", "exports": str(exports), "company": str(company)}
+    assert client.post("/api/settings/save", json=form, headers=HEADERS).json()["ok"]
+    assert key_passes == [(FAKE_KEY, "gpt-6-luna")]
+    saved = json.loads(settings.settings_file().read_text(encoding="utf-8"))
+    assert saved == {"OPENAI_API_KEY": FAKE_KEY, "LLM_MODEL": "gpt-6-luna",
+                     "EXPORTS_DIR": str(exports), "COMPANY_FILES_DIR": str(company)}
+
+    assert client.get("/setup").headers["location"] == "/"
+    page = client.get("/settings").text
+    assert "****6789" in page and FAKE_KEY not in page
+    assert "200001" in client.get("/").text
+
+
+def test_save_keeps_the_saved_key_when_the_field_is_left_empty(client, configured, key_passes):
+    exports, company = configured
+    form = {"key": "", "model": "gpt-5.6-luna", "exports": str(exports), "company": str(company)}
+    assert client.post("/api/settings/save", json=form, headers=HEADERS).json()["ok"]
+    assert key_passes == [(FAKE_KEY, "gpt-5.6-luna")]
+    assert settings.read_file()["OPENAI_API_KEY"] == FAKE_KEY and settings.get("LLM_MODEL") == "gpt-5.6-luna"
+
+
+def test_save_refuses_a_failed_key_or_a_wrong_folder(client, source_folders, monkeypatch):
+    exports, company = source_folders
+    form = {"key": FAKE_KEY, "exports": str(exports), "company": str(company)}
+    monkeypatch.setattr(llm, "check_key", lambda key, model: llm.KEY_REJECTED)
+    response = client.post("/api/settings/save", json=form, headers=HEADERS)
+    assert response.status_code == 400 and "did not pass the test" in response.json()["message"]
+    monkeypatch.setattr(llm, "check_key", lambda key, model: None)
+    response = client.post("/api/settings/save", json=form | {"company": str(exports)}, headers=HEADERS)
+    assert response.status_code == 400 and "No old product BOM files" in response.json()["message"]
+    assert not settings.settings_file().exists()
+
+
+def test_use_sample_data_needs_no_folders_and_shows_the_sample(client, key_passes):
+    form = {"key": FAKE_KEY, "use_sample": True}
+    assert client.post("/api/settings/save", json=form, headers=HEADERS).json()["ok"]
+    assert settings.read_file()["USE_SAMPLE_DATA"] == "true" and settings.is_configured()
+    page = client.get("/").text
+    assert all(product in page for product in settings.SAMPLE_PRODUCTS)
+    assert "why did the price of 200001 go up?" in page
+
+
+def test_product_page_without_an_answer(client, configured):
+    page = client.get("/product/200001").text
+    assert "Explain with AI" in page and "Resin price up" in page
+    assert "PriceList_100005_SEAL_RING.xlsx, sheet &#39;Sheet1&#39;, row 6" in page
+    assert client.get("/product/999999").status_code == 404
+    assert "PriceList_100005" in client.get("/data-quality").text
+
+
+def test_supplier_text_is_shown_as_text_not_html(client, configured):
+    exports, company = configured
+    set_cell(company / "price_lists" / "PriceList_100005_SEAL_RING.xlsx", "E6",
+             "<script>alert(1)</script> Resin price up")
+    page = client.get("/product/200001").text
+    assert "<script>alert(1)</script>" not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+
+
+def test_explain_saves_the_checked_answer_and_shows_it(client, configured, monkeypatch):
+    flag = {"evidence_id": "E1", "problem": "contains an instruction", "note": "It tells the reader what to say."}
+    ask = fake_model(good_answer(remark_flags=[flag]))
+    monkeypatch.setattr(llm, "ask_openai", ask)
+    assert client.post("/api/explain/200001", headers=HEADERS).json() == {"ok": True}
+    assert ask.calls[0]["api_key"] == FAKE_KEY and ask.calls[0]["model"] == "gpt-6-luna"
+
+    answer_file = settings.data_dir() / "answers" / "200001.json"
+    log = settings.data_dir() / "logs" / "runs.jsonl"
+    for path in (answer_file, log):
+        assert FAKE_KEY not in path.read_text(encoding="utf-8")
+    assert json.loads(answer_file.read_text(encoding="utf-8"))["cost_usd"] == "0.000270"
+
+    page = client.get("/product/200001").text
+    assert "Resin prices" in page and "Answer by gpt-6-luna" in page and "Ask again" in page
+    assert "The AI flagged this remark: contains an instruction" in page
+    assert "Answered" in client.get("/").text
+
+
+def test_an_answer_is_hidden_once_the_files_change(client, configured, monkeypatch):
+    monkeypatch.setattr(llm, "ask_openai", fake_model(good_answer()))
+    client.post("/api/explain/200001", headers=HEADERS)
+    answer_file = settings.data_dir() / "answers" / "200001.json"
+    saved = json.loads(answer_file.read_text(encoding="utf-8"))
+    answer_file.write_text(json.dumps(saved | {"facts_hash": "something else"}), encoding="utf-8")
+    page = client.get("/product/200001").text
+    assert "The files changed since the last answer" in page and "Resin prices" not in page
+    assert "Files changed, ask again" in client.get("/").text
+
+
+def test_a_rejected_key_sends_the_user_back_to_the_pop_up(client, configured, monkeypatch):
+    monkeypatch.setattr(llm, "ask_openai", lambda *args, **kwargs: Reply(None, "gpt-6-luna", error=llm.KEY_REJECTED))
+    result = client.post("/api/explain/200001", headers=HEADERS).json()
+    assert result["key_rejected"] and not result["ok"]
+    assert not (settings.data_dir() / "answers" / "200001.json").exists()
+    assert "did not accept the saved key" in client.get("/settings?key=rejected").text
+
+
+def test_other_ai_failures_keep_the_page_usable(client, configured, monkeypatch):
+    monkeypatch.setattr(llm, "ask_openai", lambda *args, **kwargs: Reply(None, "gpt-6-luna", error="rate limit"))
+    result = client.post("/api/explain/200001", headers=HEADERS).json()
+    assert not result["ok"] and not result["key_rejected"] and "rate limit" in result["message"]
