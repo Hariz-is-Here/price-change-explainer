@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install the project
+        run: python -m pip install -e ".[dev]"
+
+      - name: Run the tests
+        run: python -m pytest -q
+
+      - name: Check the tag matches the version in the code
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $code = python -c "import pce; print(pce.__version__)"
+          if ($tag -ne $code) { throw "Tag $tag does not match pce.__version__ $code" }
+          "APP_VERSION=$tag" >> $env:GITHUB_ENV
+
+      - name: Build the app folder
+        run: pyinstaller installer/pce.spec --noconfirm
+
+      - name: Check that no key, .env or company file went in
+        shell: pwsh
+        run: |
+          $dist = "dist/PriceChangeExplainer"
+          if (Get-ChildItem $dist -Recurse -Force -Filter ".env*") { throw "A .env file is in the build" }
+          $keys = Get-ChildItem $dist -Recurse -File | Select-String -Pattern "sk-[A-Za-z0-9_-]{20,}" -List
+          if ($keys) { throw "Something that looks like a key is in: $($keys.Path -join ', ')" }
+          $excel = Get-ChildItem $dist -Recurse -Filter *.xlsx | Where-Object { $_.FullName -notmatch "sample_data" }
+          if ($excel) { throw "Excel files outside sample_data: $($excel.Name -join ', ')" }
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build the installer
+        shell: pwsh
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:APP_VERSION" installer\setup.iss'
+
+      - name: Install it, check the app answers, uninstall it
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "pce-install"
+          $setup = "dist\PriceChangeExplainer-Setup-$env:APP_VERSION.exe"
+          Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"" -Wait
+          $env:PCE_DATA_DIR = Join-Path $env:RUNNER_TEMP "pce-data"
+          $app = Start-Process (Join-Path $dir "PriceChangeExplainer.exe") -ArgumentList "--no-browser" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try { $ok = (Invoke-RestMethod "http://127.0.0.1:8765/health").status -eq "ok" } catch { }
+          }
+          Stop-Process -Id $app.Id -Force
+          Start-Process (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          if (-not $ok) { throw "The installed app did not answer on /health" }
+
+      - name: Attach the installer to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "Windows installer for Price Change Explainer $env:APP_VERSION. Download the .exe below and run it. " +
+                   "If Windows says it protected your PC, click More info, then Run anyway. " +
+                   "Then open the app from the Start menu. You need your own OpenAI API key."
+          gh release create "${{ github.ref_name }}" "dist\PriceChangeExplainer-Setup-$env:APP_VERSION.exe" `
+            --title "Price Change Explainer $env:APP_VERSION" --notes $notes
