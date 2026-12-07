@@ -69,6 +69,8 @@ Fixed after reading the brief again (7 Dec):
 - The printout of 200001 with every item open was 32 pages. It now prints the answer and its quotes and leaves items folded unless opened: 11 pages.
 - The security headers block inline styles, so the bars are SVG with their sizes as attributes, worked out on the server.
 - The prompt, the checker and the numbers did not change, so the evaluation freeze (b73f1a7) still holds for everything the evaluation measures.
+- The setup page still looked like a developer form: file paths everywhere, an amber warning about environment variables, and Save stayed off on Settings until you tested a key that was already saved. Now the data is two clear choices (sample or own files), the paths sit under "Where are my settings kept?", the .env notes are small and only show when running from source, and a saved key is tested by itself when the page opens.
+- I thought about letting people in without a key, so a teacher without one could still look around. SUBMISSION.md 3.3 says the key is required and Save and start stays off until the test passes, so the key stays required.
 
 ## Rules for the design
 
