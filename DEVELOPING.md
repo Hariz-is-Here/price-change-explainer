@@ -77,7 +77,7 @@ Put your OpenAI key in `.env` on the `OPENAI_API_KEY=` line. `python -m pce` rea
 What happens for each product:
 
 1. Code builds the facts: every number from the compare step, and every price list row with its ID (E1, E2, ...) and the remark exactly as written. No file names go to the AI.
-2. The prompt in `prompts/explain_v1.md` asks the AI to group the remarks into themes, explain each item that changed and flag odd remarks, citing IDs. The answer has to follow a fixed JSON shape, the `Answer` class in `src/pce/explain.py`.
+2. The prompt in `prompts/explain_v2.md` asks the AI to group the remarks into themes, explain each item that changed and flag odd remarks, citing IDs. The answer has to follow a fixed JSON shape, the `Answer` class in `src/pce/explain.py`.
 3. The checker keeps only what the facts back up. An ID has to exist and belong to that item, a 2027 quote can't be a reason for this year, a blank remark can't be a reason, and every number the AI writes has to be in the facts. A remark the AI flags as vague or as an instruction stops counting as a reason, so a supplier can drop from "reason given" to "no reason recorded" but never the other way.
 4. If there is no key, the service fails, the model refuses or the answer has the wrong shape, the answer comes from code alone and says why.
 
@@ -147,7 +147,7 @@ The installer is never committed. It goes on the GitHub Release page.
 | The text report and the compare files | `src/pce/report.py` |
 | The command line | `src/pce/cli.py` |
 | What the AI gets, the answer shape, the checker, the answer without AI | `src/pce/explain.py` |
-| The prompt | `prompts/explain_v1.md` (a new version is a new file, plus `PROMPT_VERSION` in `explain.py`) |
+| The prompt | `prompts/explain_v2.md` (a new version is a new file, plus `PROMPT_VERSION` in `explain.py`; old versions stay so the run log still makes sense) |
 | The call to OpenAI, the models, their prices, the run log | `src/pce/llm.py` |
 | Reading `.env` | `src/pce/settings.py` |
 | Made-up files for the tests | `tests/make_files.py` |

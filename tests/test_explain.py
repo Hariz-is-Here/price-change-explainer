@@ -154,6 +154,15 @@ def test_the_ai_can_flag_an_injected_instruction(source_folders):
     assert f'"{INJECTED}"' in text
 
 
+def test_an_item_number_with_its_name_still_counts(source_folders):
+    c = comparison(source_folders)
+    named = [{"item": "100005 — SEAL RING", "explanation": "Resin went up.", "evidence_ids": ["E2"]},
+             {"item": "SEAL RING", "explanation": "No number.", "evidence_ids": []}]
+    result = explain(c, "test-model", fake_model(good_answer(items=named)))
+    assert [(i.item, i.explanation) for i in result.answer.items] == [("100005", "Resin went up.")]
+    assert result.problems == ["an item with no item number dropped"]
+
+
 def test_an_item_the_ai_left_out_gets_the_text_from_code(source_folders):
     c = comparison(source_folders)
     result = explain(c, "test-model", fake_model(good_answer(items=[])))

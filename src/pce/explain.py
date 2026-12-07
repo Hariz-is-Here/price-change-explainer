@@ -20,12 +20,12 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from pce.compare import Evidence, ItemChange, ProductComparison, SupplierChange
 from pce.report import PARTS, count_of, signed
 
-PROMPT_VERSION = "explain_v1"
+PROMPT_VERSION = "explain_v2"
 REASON_KINDS = ("price change", "first price")
 NOT_A_REASON = ("vague", "contains an instruction")
 
@@ -41,7 +41,7 @@ class Theme(_Strict):
 
 
 class ItemAnswer(_Strict):
-    item: str
+    item: str = Field(description="The item number only, for example 100005")
     explanation: str
     evidence_ids: list[str]
 
@@ -273,6 +273,7 @@ def check(answer: Answer, c: ProductComparison) -> Explanation:
       by the text from code (a theme is dropped).
     - A theme left with no evidence is dropped. An item that changed but got no explanation, or
       that the AI explained twice, gets the text from code or keeps its first explanation.
+      "100010 ALUMINIUM DIECAST BASE" counts as item 100010: only the number has to match.
     """
     found = _evidence_by_id(c)
     allowed = _allowed_numbers(c)
@@ -332,16 +333,20 @@ def check(answer: Answer, c: ProductComparison) -> Explanation:
     changed = {item.material for item in c.items if item.status != "same"}
     from_ai: dict[str, ItemAnswer] = {}
     for item in answer.items:
-        if item.item not in changed:
-            problems.append(f"item {item.item} dropped: not a changed item of this product")
-        elif item.item in from_ai:
-            problems.append(f"item {item.item}: explained twice, the first one is kept")
+        number = re.match(r"\s*(\d+)", item.item)
+        material = number.group(1) if number else None
+        if material is None:
+            problems.append("an item with no item number dropped")
+        elif material not in changed:
+            problems.append(f"item {material} dropped: not a changed item of this product")
+        elif material in from_ai:
+            problems.append(f"item {material}: explained twice, the first one is kept")
         else:
-            ids = usable(item.evidence_ids, f"item {item.item}", material=item.item)
-            if numbers_ok(item.explanation, f"item {item.item}"):
-                from_ai[item.item] = ItemAnswer(item=item.item, explanation=item.explanation, evidence_ids=ids)
+            ids = usable(item.evidence_ids, f"item {material}", material=material)
+            if numbers_ok(item.explanation, f"item {material}"):
+                from_ai[material] = ItemAnswer(item=material, explanation=item.explanation, evidence_ids=ids)
             else:
-                problems.append(f"item {item.item}: text from code used instead")
+                problems.append(f"item {material}: text from code used instead")
     items = []
     for item in code.items:
         if item.item not in from_ai:
