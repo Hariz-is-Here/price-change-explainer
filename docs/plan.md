@@ -47,6 +47,12 @@ First real runs on the 8 dev products, gpt-6-luna, 7 Dec:
 - A saved answer is tied to a fingerprint of the facts the AI saw. If the files change, the page hides the old answer and asks again, so an answer is never shown next to numbers it wasn't made from.
 - First run in the app on 200001 (sample, gpt-6-luna): 0.0052 USD, about a minute, every quote shown with its file, sheet and row.
 
+Fixed after reading the brief again (7 Dec):
+
+- The brief wants the run log committed with input, output, tokens and time. The log first held only IDs and numbers and stayed out of git. Now each line also has the facts sent and the raw answer, and `logs/runs.jsonl` is committed. The data is the course's made-up data, with no personal details.
+- `.env.example` had made-up folder paths. Copied as it was, those paths won over the pop-up and the app never got past setup. Its values are now empty, with examples in comments, which is also what the checklist asks for.
+- The brief says the setup endpoint works only until the first run is complete. The first-run save and the Settings save are now two endpoints, each refusing at the wrong time.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.

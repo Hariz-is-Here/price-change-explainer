@@ -132,7 +132,7 @@ def test_folder_check_says_what_it_found(client, source_folders, tmp_path):
 def test_save_writes_settings_and_never_sends_the_key_back(client, source_folders, key_passes):
     exports, company = source_folders
     form = {"key": FAKE_KEY, "model": "gpt-6-luna", "exports": str(exports), "company": str(company)}
-    assert client.post("/api/settings/save", json=form, headers=HEADERS).json()["ok"]
+    assert client.post("/api/setup/save", json=form, headers=HEADERS).json()["ok"]
     assert key_passes == [(FAKE_KEY, "gpt-6-luna")]
     saved = json.loads(settings.settings_file().read_text(encoding="utf-8"))
     assert saved == {"OPENAI_API_KEY": FAKE_KEY, "LLM_MODEL": "gpt-6-luna",
@@ -152,21 +152,47 @@ def test_save_keeps_the_saved_key_when_the_field_is_left_empty(client, configure
     assert settings.read_file()["OPENAI_API_KEY"] == FAKE_KEY and settings.get("LLM_MODEL") == "gpt-5.6-luna"
 
 
+def test_the_first_run_endpoint_closes_once_setup_is_done(client, configured, key_passes):
+    exports, company = configured
+    form = {"key": "", "exports": str(exports), "company": str(company)}
+    response = client.post("/api/setup/save", json=form, headers=HEADERS)
+    assert response.status_code == 403 and "Settings page" in response.json()["message"]
+    assert key_passes == []
+    assert 'data-save-url="/api/settings/save"' in client.get("/settings").text
+
+
+def test_settings_cannot_save_before_the_first_run(client, source_folders, key_passes):
+    exports, company = source_folders
+    form = {"key": FAKE_KEY, "exports": str(exports), "company": str(company)}
+    assert client.post("/api/settings/save", json=form, headers=HEADERS).status_code == 403
+    assert not settings.settings_file().exists() and key_passes == []
+    assert 'data-save-url="/api/setup/save"' in client.get("/setup").text
+
+
+def test_folders_are_saved_as_full_paths(client, source_folders, key_passes, monkeypatch):
+    exports, company = source_folders
+    monkeypatch.chdir(exports.parent)
+    form = {"key": FAKE_KEY, "exports": exports.name, "company": company.name}
+    assert client.post("/api/setup/save", json=form, headers=HEADERS).json()["ok"]
+    assert settings.read_file()["EXPORTS_DIR"] == str(exports.resolve())
+    assert settings.read_file()["COMPANY_FILES_DIR"] == str(company.resolve())
+
+
 def test_save_refuses_a_failed_key_or_a_wrong_folder(client, source_folders, monkeypatch):
     exports, company = source_folders
     form = {"key": FAKE_KEY, "exports": str(exports), "company": str(company)}
     monkeypatch.setattr(llm, "check_key", lambda key, model: llm.KEY_REJECTED)
-    response = client.post("/api/settings/save", json=form, headers=HEADERS)
+    response = client.post("/api/setup/save", json=form, headers=HEADERS)
     assert response.status_code == 400 and "did not pass the test" in response.json()["message"]
     monkeypatch.setattr(llm, "check_key", lambda key, model: None)
-    response = client.post("/api/settings/save", json=form | {"company": str(exports)}, headers=HEADERS)
+    response = client.post("/api/setup/save", json=form | {"company": str(exports)}, headers=HEADERS)
     assert response.status_code == 400 and "No old product BOM files" in response.json()["message"]
     assert not settings.settings_file().exists()
 
 
 def test_use_sample_data_needs_no_folders_and_shows_the_sample(client, key_passes):
     form = {"key": FAKE_KEY, "use_sample": True}
-    assert client.post("/api/settings/save", json=form, headers=HEADERS).json()["ok"]
+    assert client.post("/api/setup/save", json=form, headers=HEADERS).json()["ok"]
     assert settings.read_file()["USE_SAMPLE_DATA"] == "true" and settings.is_configured()
     page = client.get("/").text
     assert all(product in page for product in settings.SAMPLE_PRODUCTS)
@@ -201,6 +227,8 @@ def test_explain_saves_the_checked_answer_and_shows_it(client, configured, monke
     for path in (answer_file, log):
         assert FAKE_KEY not in path.read_text(encoding="utf-8")
     assert json.loads(answer_file.read_text(encoding="utf-8"))["cost_usd"] == "0.000270"
+    [entry] = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert entry["input"] == ask.calls[0]["input"] and "Resin prices" in entry["output"]
 
     page = client.get("/product/200001").text
     assert "Resin prices" in page and "Answer by gpt-6-luna" in page and "Ask again" in page
