@@ -316,8 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         text = report(entries, scores, gold)
     if args.out:
-        Path(args.out).write_text(text, encoding="utf-8", newline="
-")
+        Path(args.out).write_text(text, encoding="utf-8", newline="\n")
         print(f"Written to {args.out}")
     else:
         print(text)
