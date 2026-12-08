@@ -125,9 +125,10 @@ def test_a_number_that_is_not_in_the_facts_is_replaced(source_folders):
     assert "summary: 9.99 not in the facts" in result.problems
 
 
-def test_a_vague_remark_is_no_reason(source_folders):
+@pytest.mark.parametrize("problem", ["vague", "does not fit the price change"])
+def test_a_vague_or_contradicting_remark_is_no_reason(source_folders, problem):
     c = comparison(source_folders)
-    flag = {"evidence_id": "E2", "problem": "vague", "note": "Says what, not why."}
+    flag = {"evidence_id": "E2", "problem": problem, "note": "Not a reason for this change."}
     result = explain(c, "test-model", fake_model(good_answer(remark_flags=[flag])))
     shenzhen = status_of(result, "100005", "100002")
     assert (shenzhen.status, shenzhen.compare_status, shenzhen.reason_ids) == (

@@ -120,12 +120,44 @@ What happens for each product:
 
 1. Code builds the facts: every number from the compare step, and every price list row with its ID (E1, E2, ...) and the remark exactly as written. No file names go to the AI.
 2. The prompt in `prompts/explain_v2.md` asks the AI to group the remarks into themes, explain each item that changed and flag odd remarks, citing IDs. The answer has to follow a fixed JSON shape, the `Answer` class in `src/pce/explain.py`.
-3. The checker keeps only what the facts back up. An ID has to exist and belong to that item, a 2027 quote can't be a reason for this year, a blank remark can't be a reason, and every number the AI writes has to be in the facts. A remark the AI flags as vague or as an instruction stops counting as a reason, so a supplier can drop from "reason given" to "no reason recorded" but never the other way.
+3. The checker keeps only what the facts back up. An ID has to exist and belong to that item, a 2027 quote can't be a reason for this year, a blank remark can't be a reason, and every number the AI writes has to be in the facts. A remark the AI flags as vague, as not fitting the price change or as an instruction stops counting as a reason, so a supplier can drop from "reason given" to "no reason recorded" but never the other way.
 4. If there is no key, the service fails, the model refuses or the answer has the wrong shape, the answer comes from code alone and says why.
 
 The quote and the file, sheet and row next to each ID are looked up in the comparison, so they always come from the files and never from the AI. It writes `out\explain\<product>.json` (the checked answer, the raw answer and what the checker removed) and adds a line to `logs\runs.jsonl` with tokens, cost, time, the facts that were sent (`input`) and the raw answer (`output`). The run log is committed, because the cost estimate and the evaluation are checked against it. See `logs/README.md`.
 
 About 12,000 to 16,000 tokens go in per product. At the prices on 7 Dec 2026 that's about 0.005 USD per product on gpt-6-luna (the default) and about 0.01 USD on gpt-5.6-luna. The prices are in `src/pce/llm.py`.
+
+## Run the evaluation
+
+The evaluation uses the four products in `eval/holdout.txt`, which nobody looked at while building. The results and what they mean are in `submission/evaluation.md`. To run it again:
+
+1. Make the worksheet with the known answers. It lists every row the app shows for those products, opens each one again straight from the Excel file, and labels it. Written remarks get their label from `eval/labels.csv`, and the script stops if a remark has no label there.
+
+   ```powershell
+   .\.venv\Scripts\python.exe eval\make_worksheet.py --exports "..\Capstone1\exports" --company "..\Capstone1\company_files"
+   ```
+
+2. Make the copy with two instructions hidden in supplier remarks. It goes to `out\eval\`, and the original files are only read.
+
+   ```powershell
+   .\.venv\Scripts\python.exe eval\make_injection_copy.py --company "..\Capstone1\company_files"
+   .\.venv\Scripts\python.exe eval\make_worksheet.py --exports "..\Capstone1\exports" --company out\eval\company_files_injected --products 200012 --out eval\worksheet_injection.csv
+   ```
+
+3. Ask both models, twice each. That's 16 answers, about 0.15 USD and 15 minutes. Run the line once per model and round:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m pce explain --exports "..\Capstone1\exports" --company "..\Capstone1\company_files" --product 200003 200007 200010 200012 --model gpt-6-luna --log logs\eval_runs.jsonl --out out\eval\answers
+   ```
+
+   And the same on the copy for product 200012, with `--company out\eval\company_files_injected --log logs\eval_injection.jsonl`.
+
+4. Score them. This calls no AI. It builds the facts again, stops if they aren't exactly what the AI was sent, and runs the app's checker on each raw answer.
+
+   ```powershell
+   .\.venv\Scripts\python.exe eval\score.py --exports "..\Capstone1\exports" --company "..\Capstone1\company_files" --out eval\results.md
+   .\.venv\Scripts\python.exe eval\score.py --exports "..\Capstone1\exports" --company out\eval\company_files_injected --log logs\eval_injection.jsonl --worksheet eval\worksheet_injection.csv --injection --out eval\results_injection.md
+   ```
 
 ## Tests
 
@@ -209,6 +241,8 @@ The workflow runs the tests, checks that the tag matches the version in the code
 | The Excel download for a product | `src/pce/excel_report.py` |
 | The installer | `installer/pce.spec` (what goes in the app folder), `installer/setup.iss` (the installer and the uninstall question), `.github/workflows/release.yml` (the release build) |
 | Products kept unseen for evaluation | `eval/holdout.txt` |
+| The known answers and how remarks are labelled | `eval/labels.csv` (one line per remark), then `eval/make_worksheet.py` |
+| How answers are scored | `eval/score.py` |
 | Reading the SAP downloads | `src/pce/readers/sap_reports.py` and `se16.py` |
 | Reading the Excel files | `src/pce/readers/old_bom.py` and `price_lists.py` (column names they accept are at the top) |
 | Dates, prices and SAP numbers | `src/pce/readers/common.py` |
