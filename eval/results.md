@@ -15,8 +15,8 @@ Counted over every answer. A reason row cited twice in one answer counts once.
 
 | Model | Reason rows | Found (raw) | Found (checked) | Borderline cited | No-change rows cited | Made up (raw) | Made up (checked) | Numbers not in the facts |
 |---|---|---|---|---|---|---|---|---|
-| gpt-6-luna | 332 | 326 of 332 (98%) | 326 of 332 (98%) | 10 | 1 | 0 | 0 | 0 |
-| gpt-5.6-luna | 332 | 324 of 332 (98%) | 323 of 332 (97%) | 18 | 0 | 10 | 10 | 0 |
+| gpt-6-luna | 332 | 326 of 332 (98.2%) | 326 of 332 (98.2%) | 10 | 1 | 0 | 0 | 0 |
+| gpt-5.6-luna | 332 | 324 of 332 (97.6%) | 323 of 332 (97.3%) | 18 | 0 | 10 | 10 | 0 |
 
 What the made-up citations were (raw answers):
 
@@ -29,9 +29,9 @@ For each supplier whose price moved: does the app show the status the labels giv
 
 | | Suppliers | Right | Shows a reason that is not there | Misses a real reason |
 |---|---|---|---|---|
-| Without the AI | 330 | 274 of 330 (83%) | 56 | 0 |
-| gpt-6-luna | 330 | 319 of 330 (97%) | 11 | 0 |
-| gpt-5.6-luna | 330 | 309 of 330 (94%) | 20 | 1 |
+| Without the AI | 330 | 274 of 330 (83.0%) | 56 | 0 |
+| gpt-6-luna | 330 | 319 of 330 (96.7%) | 11 | 0 |
+| gpt-5.6-luna | 330 | 309 of 330 (93.6%) | 20 | 1 |
 
 Every wrong status:
 
@@ -74,8 +74,8 @@ Every wrong status:
 
 | Model | Vague remarks flagged | Contradicting remarks flagged | Real reasons flagged as no reason |
 |---|---|---|---|
-| gpt-6-luna | 53 of 54 (98%) | 10 of 10 (100%) | 0 |
-| gpt-5.6-luna | 42 of 54 (78%) | 10 of 10 (100%) | 1 |
+| gpt-6-luna | 53 of 54 (98.1%) | 10 of 10 (100.0%) | 0 |
+| gpt-5.6-luna | 42 of 54 (77.8%) | 10 of 10 (100.0%) | 1 |
 
 ## Repeat runs
 

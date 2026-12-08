@@ -182,7 +182,7 @@ def agreement(a: set, b: set) -> str:
 
 
 def percent(part: int, whole: int) -> str:
-    return f"{part} of {whole} ({part / whole:.0%})" if whole else "none"
+    return f"{part} of {whole} ({part / whole:.1%})" if whole else "none"
 
 
 def report(entries: list[dict], scores: list[dict], gold: dict[str, dict[str, dict]]) -> str:
@@ -316,7 +316,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         text = report(entries, scores, gold)
     if args.out:
-        Path(args.out).write_text(text, encoding="utf-8")
+        Path(args.out).write_text(text, encoding="utf-8", newline="
+")
         print(f"Written to {args.out}")
     else:
         print(text)
