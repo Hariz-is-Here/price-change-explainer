@@ -1,6 +1,6 @@
 # Price change explainer
 
-Tells procurement at Randicor Epic Sdn Bhd why a product's price changed since last year: which items went up or down, how much each one adds, and the reason each supplier gave, with every reason traced back to its file, sheet and row.
+A Windows app that tells Randicor Epic's procurement team why a product's price changed since last year. It cleans the legacy SAP exports and the Excel BOMs and price lists, works out every item's change in code, and uses AI only to group the suppliers' reasons, each one traced to its file, sheet and row.
 
 - Author: Muhammad Hariz Bin Zulkarnain
 
