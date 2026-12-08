@@ -18,3 +18,8 @@ Then the two long ones:
 There is never an API key in it. The data is the course's made-up company data, and the facts hold no file names and no personal details, only company names, prices and remarks.
 
 The first 17 lines (7 Dec 2026, dev products only) were written before `input` and `output` were added, so they only have the short fields.
+
+The evaluation has its own two logs in the same format, so `eval/score.py` can score them on their own:
+
+- `eval_runs.jsonl`: both models, twice each, on the four products kept unseen
+- `eval_injection.jsonl`: both models, twice each, on product 200012 from the copy with two injected remarks

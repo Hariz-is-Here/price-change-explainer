@@ -11,7 +11,7 @@ If your company is **ready to adopt a new supplier price submission system**, go
 
 ## Status
 
-Work in progress (capstone build, December 2026). The cleaning, the comparison, the AI answer, the app pages and the Windows installer work. The evaluation comes next, and the rest of this README gets filled in then.
+Work in progress (capstone build, December 2026). The cleaning, the comparison, the AI answer, the app pages and the Windows installer work. The evaluation on four unseen products is done: see [submission/evaluation.md](submission/evaluation.md) and [submission/cost_estimate.md](submission/cost_estimate.md). The rest of this README gets filled in next.
 
 ## Install and use
 

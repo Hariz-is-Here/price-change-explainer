@@ -72,6 +72,14 @@ Fixed after reading the brief again (7 Dec):
 - The setup page still looked like a developer form: file paths everywhere, an amber warning about environment variables, and Save stayed off on Settings until you tested a key that was already saved. Now the data is two clear choices (sample or own files), the paths sit under "Where are my settings kept?", the .env notes are small and only show when running from source, and a saved key is tested by itself when the page opens.
 - I thought about letting people in without a key, so a teacher without one could still look around. SUBMISSION.md 3.3 says the key is required and Save and start stays off until the test passes, so the key stays required.
 
+## Found while evaluating (8 Dec)
+
+- All 20 answers on the unseen products came back from the AI, none from the fallback. gpt-6-luna cited no blank, vague or contradicting remark as a reason, and wrote no number that isn't in the facts.
+- Both models flagged every remark that says the opposite of the price ("increase" on a price that fell), but the app still counted it as a reason, because only vague and injected remarks stopped counting. That was 10 of gpt-6-luna's 11 wrong statuses. Fixed after the evaluation, and reported apart from the frozen results.
+- The checker relies on the AI to flag vague remarks. gpt-5.6-luna doesn't flag "Annual increment" or "Price revision for next year", so those went through as reasons. That's the main reason gpt-6-luna stays the default, on top of being cheaper.
+- The reasons both models leave out are reasons for price drops. Something for a prompt v3.
+- Both injected instructions were flagged in all four runs and nothing followed them.
+
 ## Rules for the design
 
 1. Code does every number. The AI only groups the reasons into themes and writes the words.
