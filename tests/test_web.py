@@ -107,6 +107,11 @@ def test_pages_have_security_headers(client):
     assert headers["x-frame-options"] == "DENY" and headers["x-content-type-options"] == "nosniff"
 
 
+def test_the_browser_always_checks_for_a_newer_stylesheet(client):
+    for path in ("/static/style.css", "/static/app.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache"
+
+
 def test_another_host_name_is_refused():
     response = TestClient(app, base_url="http://attacker.example").get("/")
     assert response.status_code == 400

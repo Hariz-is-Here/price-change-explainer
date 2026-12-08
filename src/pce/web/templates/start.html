@@ -21,7 +21,7 @@
         <a href="/products">Open the products</a></p>
       {% endif %}
     </div>
-    <svg class="hero-art" viewBox="0 0 320 220" aria-hidden="true">
+    <svg class="hero-art" viewBox="0 0 320 220" width="320" height="220" aria-hidden="true">
       <rect class="art-sheet" x="18" y="34" width="176" height="164" rx="12"></rect>
       <rect class="art-sheet-head" x="18" y="34" width="176" height="26" rx="12"></rect>
       <g class="art-lines">
@@ -92,7 +92,7 @@
         <h2>Your files</h2>
         <div class="choices" role="group" aria-label="Which files to read">
           <button type="button" class="choice" id="use-sample" aria-pressed="false">
-            <svg class="choice-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <svg class="choice-icon" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
               <path d="M12 3 3 7.5v9L12 21l9-4.5v-9z"></path>
               <path d="M3 7.5 12 12l9-4.5M12 12v9"></path>
             </svg>
@@ -100,7 +100,7 @@
             <span>Try it straight away with 3 built-in products: two rice cookers and an air fryer.</span>
           </button>
           <button type="button" class="choice" id="use-own" aria-pressed="false">
-            <svg class="choice-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <svg class="choice-icon" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
               <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
             </svg>
             <strong>Use my own files</strong>
@@ -144,7 +144,7 @@
           them with last year. A few seconds for the sample, about ten for the full files.</p>
         <button type="button" id="save" class="primary go" disabled>
           <span>{{ "Save and start" if first_run else "Save and read the files" }}</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg>
+          <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg>
         </button>
         <p class="status" id="save-status" role="status"></p>
 

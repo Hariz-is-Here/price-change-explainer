@@ -413,6 +413,7 @@ main.wide {
 .hero-art {
   width: 100%;
   max-width: 22rem;
+  height: auto;
   justify-self: end;
 }
 

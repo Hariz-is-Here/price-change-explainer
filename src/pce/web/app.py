@@ -81,8 +81,12 @@ templates.env.globals.update(token=TOKEN, version=__version__, PARTS=PARTS, ALWA
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    """The security headers on every response. The stylesheet and script are also marked no-cache, so
+    the browser checks for a newer copy each time instead of showing a new page with an old stylesheet."""
     response = await call_next(request)
     response.headers.update(SECURITY_HEADERS)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
