@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="pce-token" content="{{ token }}">
   <title>{% block title %}Price change explainer{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  <script src="{{ static_url('app.js') }}" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the content</a>

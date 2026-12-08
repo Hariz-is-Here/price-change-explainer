@@ -110,6 +110,10 @@ def test_pages_have_security_headers(client):
 def test_the_browser_always_checks_for_a_newer_stylesheet(client):
     for path in ("/static/style.css", "/static/app.js"):
         assert client.get(path).headers["cache-control"] == "no-cache"
+    page = client.get("/").text
+    for name in ("style.css", "app.js"):
+        address = re.search(rf'"(/static/{re.escape(name)}\?v=[0-9a-f]{{10}})"', page).group(1)
+        assert client.get(address).status_code == 200
 
 
 def test_another_host_name_is_refused():

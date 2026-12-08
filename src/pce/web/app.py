@@ -69,6 +69,15 @@ app = FastAPI(title="Price change explainer", version=__version__, docs_url=None
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
+
+
+def static_url(name: str) -> str:
+    """The address of a file in static/, with a fingerprint of its content. When the file changes, so
+    does the address, so a browser can never show a new page with an old stylesheet from its cache."""
+    digest = hashlib.sha256((HERE / "static" / name).read_bytes()).hexdigest()[:10]
+    return f"/static/{name}?v={digest}"
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["signed"] = signed
 templates.env.filters["day"] = lambda day: f"{day:%d.%m.%Y}" if day else ""
@@ -76,7 +85,7 @@ templates.env.filters["rate"] = lambda share: f"{share:.0%}" if share is not Non
 templates.env.filters["count"] = count_of
 templates.env.filters["look"] = lambda status: STATUS_LOOK.get(status, "plain")
 templates.env.globals.update(token=TOKEN, version=__version__, PARTS=PARTS, ALWAYS_SHOWN=ALWAYS_SHOWN,
-                             STATUS_ORDER=STATUS_ORDER)
+                             STATUS_ORDER=STATUS_ORDER, static_url=static_url)
 
 
 @app.middleware("http")
