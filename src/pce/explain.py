@@ -27,7 +27,7 @@ from pce.report import PARTS, count_of, signed
 
 PROMPT_VERSION = "explain_v2"
 REASON_KINDS = ("price change", "first price")
-NOT_A_REASON = ("vague", "contains an instruction")
+NOT_A_REASON = ("vague", "does not fit the price change", "contains an instruction")
 
 
 class _Strict(BaseModel):
@@ -87,8 +87,9 @@ class SupplierReason:
     """The final reason status of one supplier of one item.
 
     compare_status is what compare.py said. status is the same, unless the AI flagged a remark as
-    vague or as containing an instruction: that remark stops counting as a reason, which can lower
-    the status (reason given becomes no reason recorded) but never raise it.
+    vague, as not fitting the price change or as containing an instruction (NOT_A_REASON): that
+    remark stops counting as a reason, which can lower the status (reason given becomes no reason
+    recorded) but never raise it.
     reason_ids are the remarks still counted as reasons.
     """
 
@@ -270,8 +271,9 @@ def check(answer: Answer, c: ProductComparison) -> Explanation:
     - An evidence ID must exist in the facts. Themes and items may only cite rows dated between the
       two costings with a written remark, and an item only its own rows. The outlook may only cite
       rows dated after this year's costing (the 2027 quotes).
-    - A flag must point at a written remark. A remark flagged as vague or as containing an
-      instruction stops counting as a reason, so it is also dropped from themes and items.
+    - A flag must point at a written remark. A remark flagged as vague, as not fitting the price
+      change or as containing an instruction stops counting as a reason, so it is also dropped from
+      themes and items.
     - Every number in the AI's text must be in the facts. A part with any other number is replaced
       by the text from code (a theme is dropped).
     - A theme left with no evidence is dropped. An item that changed but got no explanation, or
