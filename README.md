@@ -42,6 +42,12 @@ No legacy system? Press **Use sample data** on the Start page. The sample has th
 
 A good first question: open 200001 and ask why its price went up.
 
+## Demo video
+
+About two minutes, with captions and no sound. It goes through the Start page, reading and cleaning the files, then asks why 200012 (slow cooker 3.5L) got more expensive. The answer shows each supplier's reason with its file, sheet and row, and the items with no reason recorded.
+
+https://github.com/user-attachments/assets/9120647e-ebd3-491a-a612-d8a8a9e4422d
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
