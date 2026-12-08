@@ -21,14 +21,14 @@
     </a>
     <nav aria-label="Main">
       {% block nav %}
-      {% for key, href, label in [("products", "/", "Products"), ("files", "/files", "Files"),
-                                  ("quality", "/data-quality", "Data quality"), ("settings", "/settings", "Settings")] %}
+      {% for key, href, label in [("start", "/", "Start"), ("products", "/products", "Products"),
+                                  ("files", "/files", "Files"), ("quality", "/data-quality", "Data quality")] %}
       <a href="{{ href }}"{% if active == key %} class="current" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
       {% endblock %}
     </nav>
   </header>
-  <main id="main">
+  <main id="main" class="{% block main_class %}page{% endblock %}">
     {% block main %}{% endblock %}
   </main>
   <footer>Version {{ version }}. Runs on this computer only and only reads your files.</footer>

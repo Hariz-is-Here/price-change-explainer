@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% macro sort_link(key, label) %}
-{%- if sort == key %}{{ label }}{% else %}<a href="/?sort={{ key }}">{{ label }}</a>{% endif -%}
+{%- if sort == key %}{{ label }}{% else %}<a href="/products?sort={{ key }}">{{ label }}</a>{% endif -%}
 {% endmacro %}
 
 {% block main %}

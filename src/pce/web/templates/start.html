@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ "Welcome" if first_run else "Start" }}{% endblock %}
+{% block nav %}{% if not first_run %}{{ super() }}{% endif %}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block main %}
+<section class="hero" aria-labelledby="start-title">
+  <div class="hero-inner">
+    <div class="hero-text">
+      <p class="eyebrow">{{ "First run" if first_run else "Welcome back" }}</p>
+      <h1 id="start-title">Why did the price go up?</h1>
+      <p class="hero-lead">Give the app your key and your files. It compares last year's product BOMs with this
+        year's SAP costing, finds the items that changed and shows the reason each supplier gave, with the file,
+        sheet and row it came from.</p>
+      <ul class="promises">
+        <li>Only reads your files, never changes them</li>
+        <li>Every reason points to a row</li>
+        <li>About 0.005 USD per AI answer</li>
+      </ul>
+      {% if last %}
+      <p class="hero-last">Files read at {{ last.read_at }}: {{ last.comparisons|length|count("product", "products") }} compared.
+        <a href="/products">Open the products</a></p>
+      {% endif %}
+    </div>
+    <svg class="hero-art" viewBox="0 0 320 220" aria-hidden="true">
+      <rect class="art-sheet" x="18" y="34" width="176" height="164" rx="12"></rect>
+      <rect class="art-sheet-head" x="18" y="34" width="176" height="26" rx="12"></rect>
+      <g class="art-lines">
+        <line x1="36" y1="82" x2="176" y2="82"></line>
+        <line x1="36" y1="104" x2="176" y2="104"></line>
+        <line x1="36" y1="126" x2="150" y2="126"></line>
+        <line x1="36" y1="148" x2="176" y2="148"></line>
+        <line x1="36" y1="170" x2="128" y2="170"></line>
+      </g>
+      <rect class="art-hit" x="28" y="115" width="156" height="22" rx="6"></rect>
+      <circle class="art-lens" cx="150" cy="126" r="27"></circle>
+      <line class="art-handle" x1="170" y1="145" x2="190" y2="165"></line>
+      <g class="art-bars">
+        <rect x="214" y="146" width="20" height="52" rx="4"></rect>
+        <rect x="242" y="122" width="20" height="76" rx="4"></rect>
+        <rect class="art-hot" x="270" y="88" width="20" height="110" rx="4"></rect>
+      </g>
+      <polyline class="art-trend" points="206,150 236,128 262,112 292,70"></polyline>
+      <polygon class="art-arrow" points="296.6,63.5 295.4,77.3 284,69.1"></polygon>
+      <rect class="art-note" x="200" y="14" width="104" height="38" rx="9"></rect>
+      <line class="art-note-line" x1="212" y1="28" x2="290" y2="28"></line>
+      <line class="art-note-line" x1="212" y1="40" x2="262" y2="40"></line>
+    </svg>
+  </div>
+</section>
+
+<div class="start-body" id="setup"
+     data-mode="{{ mode }}" data-has-key="{{ 'yes' if masked_key else '' }}"
+     data-save-url="{{ '/api/setup/save' if first_run else '/api/settings/save' }}">
+  {% if key_rejected %}
+  <p class="alert bad">The AI service did not accept the saved key. It may have been revoked, or the account
+    may be out of credit. Paste a new key, test it and press the button again.</p>
+  {% endif %}
+  {% if not first_run %}
+  <p class="saved-line">Saved now: {{ data_label }}, key {{ masked_key or "none" }}, model {{ model }}. Change
+    anything below, or just press the button to read the files again.</p>
+  {% endif %}
+
+  <ol class="steps">
+    <li class="step" id="step-key">
+      <span class="step-no" aria-hidden="true">1</span>
+      <div class="step-card">
+        <h2>Your OpenAI key</h2>
+        <p class="hint">OpenAI writes the short summary for each product, paid from your own account. Get a key at
+          <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">platform.openai.com/api-keys</a>.</p>
+        <label for="key">API key</label>
+        <div class="row">
+          <input id="key" type="password" autocomplete="off" spellcheck="false"
+                 placeholder="{{ 'Saved key ' ~ masked_key ~ ', leave empty to keep it' if masked_key else 'Paste your key here' }}">
+          <button type="button" id="test-key">Test key</button>
+        </div>
+        <p class="status" id="key-status" role="status"></p>
+        {% if from_env.OPENAI_API_KEY %}<p class="dev-note">Set in .env (developer setup), so a key saved here is not used.</p>{% endif %}
+        <details class="advanced">
+          <summary>Advanced: model <strong id="model-name">{{ model }}</strong></summary>
+          <label for="model">Model</label>
+          <input id="model" list="models" value="{{ model }}" spellcheck="false">
+          <datalist id="models">{% for name in models %}<option value="{{ name }}">{% endfor %}</datalist>
+          <p class="hint">{{ models[0] }} is the default. {{ models[1] }} is the model it was compared with.
+            Press Test key again after changing it.</p>
+        </details>
+      </div>
+    </li>
+
+    <li class="step" id="step-data">
+      <span class="step-no" aria-hidden="true">2</span>
+      <div class="step-card">
+        <h2>Your files</h2>
+        <div class="choices" role="group" aria-label="Which files to read">
+          <button type="button" class="choice" id="use-sample" aria-pressed="false">
+            <svg class="choice-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 3 7.5v9L12 21l9-4.5v-9z"></path>
+              <path d="M3 7.5 12 12l9-4.5M12 12v9"></path>
+            </svg>
+            <strong>Use sample data</strong>
+            <span>Try it straight away with 3 built-in products: two rice cookers and an air fryer.</span>
+          </button>
+          <button type="button" class="choice" id="use-own" aria-pressed="false">
+            <svg class="choice-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            </svg>
+            <strong>Use my own files</strong>
+            <span>The legacy system's export folder and the folder with the company's Excel files.</span>
+          </button>
+        </div>
+        <div id="own-folders" hidden>
+          <p class="hint">The app reads your files where they already are, on this computer. It only looks in the
+            two folders you choose here, and never copies, uploads or changes a file.</p>
+          <div class="folder">
+            <label for="exports">Folder with the legacy system's export files</label>
+            <p class="field-help" id="exports-help">The six files the legacy system saves from its EXPORT screen: SAP_EXPORT_BOM.csv,
+              SAP_EXPORT_COSTED_BOM.csv, SAP_EXPORT_PRICE_CONDITIONS.csv, SE16_LFA1.txt, SE16_MARA.txt and SE16_TCURR.txt.</p>
+            <div class="row">
+              <input id="exports" aria-describedby="exports-help" value="{{ exports }}" spellcheck="false" placeholder="for example C:\Capstone1\exports">
+              <button type="button" id="exports-browse">Choose folder</button>
+            </div>
+            <p class="status chip" id="exports-status" role="status"></p>
+            {% if from_env.EXPORTS_DIR %}<p class="dev-note">Set in .env (developer setup), so this folder wins.</p>{% endif %}
+          </div>
+          <div class="folder">
+            <label for="company">Folder with the company's own Excel files</label>
+            <p class="field-help" id="company-help">Last year's product BOMs (files starting with OldBOM_) and the supplier price lists
+              (files starting with PriceList_). Subfolders are fine.</p>
+            <div class="row">
+              <input id="company" aria-describedby="company-help" value="{{ company }}" spellcheck="false" placeholder="for example C:\Capstone1\company_files">
+              <button type="button" id="company-browse">Choose folder</button>
+            </div>
+            <p class="status chip" id="company-status" role="status"></p>
+            {% if from_env.COMPANY_FILES_DIR %}<p class="dev-note">Set in .env (developer setup), so this folder wins.</p>{% endif %}
+          </div>
+        </div>
+      </div>
+    </li>
+
+    <li class="step" id="step-go">
+      <span class="step-no" aria-hidden="true">3</span>
+      <div class="step-card">
+        <h2>Read and compare</h2>
+        <p class="hint">The app cleans the files, links each product to its items and supplier prices, and compares
+          them with last year. A few seconds for the sample, about ten for the full files.</p>
+        <button type="button" id="save" class="primary go" disabled>
+          <span>{{ "Save and start" if first_run else "Save and read the files" }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg>
+        </button>
+        <p class="status" id="save-status" role="status"></p>
+
+        <ol class="progress" id="progress" hidden>
+          <li id="phase-save">Checking the key and saving your choices</li>
+          <li id="phase-read">Reading, cleaning and comparing the files</li>
+        </ol>
+
+        <div class="result" id="result" hidden>
+          <h3>Done. This is what the app found</h3>
+          <dl class="result-stats">
+            <div><dt>Files read</dt><dd><span data-field="files"></span> <small>of <span data-field="of"></span></small></dd></div>
+            <div><dt>Data rows kept</dt><dd data-field="rows"></dd></div>
+            <div><dt>Products compared</dt><dd data-field="products"></dd></div>
+            <div><dt>Seconds</dt><dd data-field="seconds"></dd></div>
+          </dl>
+          <p class="hint"><a href="/data-quality">Data quality</a>: <span data-field="quality"></span>.
+            <span id="result-skipped" hidden>Could not compare <span data-field="skipped"></span>.</span></p>
+          <p class="result-biggest" id="result-biggest" hidden>Biggest rise:
+            <a id="biggest-link" href="/products"></a> <strong class="up" id="biggest-change"></strong></p>
+          <div class="result-actions">
+            <a class="button primary" href="/products">Open the products</a>
+            <a class="button" href="/files">How the files were read</a>
+          </div>
+        </div>
+      </div>
+    </li>
+  </ol>
+
+  <details class="small-print">
+    <summary>Where are my settings kept?</summary>
+    <p class="hint">In {{ settings_file }}, on this computer only. After saving, the key is never shown again,
+      only its last 4 characters.</p>
+  </details>
+</div>
+{% endblock %}
