@@ -72,6 +72,14 @@ Fixed after reading the brief again (7 Dec):
 - The setup page still looked like a developer form: file paths everywhere, an amber warning about environment variables, and Save stayed off on Settings until you tested a key that was already saved. Now the data is two clear choices (sample or own files), the paths sit under "Where are my settings kept?", the .env notes are small and only show when running from source, and a saved key is tested by itself when the page opens.
 - I thought about letting people in without a key, so a teacher without one could still look around. SUBMISSION.md 3.3 says the key is required and Save and start stays off until the test passes, so the key stays required.
 
+## Start page (8 Dec)
+
+- Opening the app on the product list felt like landing in the middle. The first thing you do is give the key and the files, so that is now the home page: three steps (key, files, read and compare), and the product list moved to `/products`.
+- The button saves and then reads the files on the spot, with two ticks for the two phases and a card with what it found. Before, saving just sent you to the products and the reading happened out of sight while the page loaded.
+- The brief wants the model pre-filled under Advanced, so it stays there, but its name now shows on the Advanced line, so you can see gpt-6-luna without opening it.
+- New look: a dark header, a hero with a small drawing, step cards with a line that turns green as each step is done. Still no inline styles or scripts, so the security headers didn't change.
+- Checked against the brief: Scenario 1 asks for no number of pages and no login. Only Scenario 2 has sign-in.
+
 ## Found while evaluating (8 Dec)
 
 - All 20 answers on the unseen products came back from the AI, none from the fallback. gpt-6-luna cited no blank, vague or contradicting remark as a reason, and wrote no number that isn't in the facts.
