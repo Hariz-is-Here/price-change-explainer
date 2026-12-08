@@ -25,50 +25,52 @@ function show(element, message, ok) {
   element.classList.toggle("bad", ok === false);
 }
 
-function setupPage(root) {
+function startPage(root) {
   const key = document.getElementById("key");
   const model = document.getElementById("model");
   const save = document.getElementById("save");
   const saveStatus = document.getElementById("save-status");
+  const progress = document.getElementById("progress");
+  const result = document.getElementById("result");
   const folders = {exports: document.getElementById("exports"), company: document.getElementById("company")};
   const state = {keyOk: false, exports: false, company: false, mode: root.dataset.mode};
 
   function refresh() {
     const dataOk = state.mode === "sample" || (state.mode === "own" && state.exports && state.company);
     save.disabled = !(state.keyOk && dataOk);
-    document.getElementById("check-key").classList.toggle("done", state.keyOk);
-    document.getElementById("check-data").classList.toggle("done", dataOk);
+    document.getElementById("step-key").classList.toggle("done", state.keyOk);
+    document.getElementById("step-data").classList.toggle("done", dataOk);
     if (!state.keyOk) {
       show(saveStatus, "Paste your key and press Test key.");
     } else if (!dataOk) {
       show(saveStatus, state.mode === "own" ? "Choose both folders." : "Now choose which files to read.");
     } else {
-      show(saveStatus, "Ready.", true);
+      show(saveStatus, "Ready when you are.", true);
     }
   }
 
   async function testKey() {
     const status = document.getElementById("key-status");
     show(status, "Testing the key...");
-    const result = await post("/api/settings/test-key", {key: key.value, model: model.value});
-    state.keyOk = result.ok === true;
-    show(status, result.message, state.keyOk);
+    const answer = await post("/api/settings/test-key", {key: key.value, model: model.value});
+    state.keyOk = answer.ok === true;
+    show(status, answer.message, state.keyOk);
     refresh();
   }
 
   async function checkFolder(kind) {
     const status = document.getElementById(kind + "-status");
     show(status, "Looking in the folder...");
-    const result = await post("/api/settings/check-folder", {kind: kind, path: folders[kind].value});
-    state[kind] = result.ok === true;
-    show(status, result.message, state[kind]);
+    const answer = await post("/api/settings/check-folder", {kind: kind, path: folders[kind].value});
+    state[kind] = answer.ok === true;
+    show(status, answer.message, state[kind]);
     refresh();
   }
 
   async function browse(kind) {
-    const result = await post("/api/settings/pick-folder", {kind: kind, path: folders[kind].value});
-    if (result.path) {
-      folders[kind].value = result.path;
+    const answer = await post("/api/settings/pick-folder", {kind: kind, path: folders[kind].value});
+    if (answer.path) {
+      folders[kind].value = answer.path;
       await checkFolder(kind);
     }
   }
@@ -81,28 +83,72 @@ function setupPage(root) {
     refresh();
   }
 
-  async function saveAll() {
+  function phase(id, step) {
+    document.getElementById(id).className = step;
+  }
+
+  function fill(found) {
+    for (const field of result.querySelectorAll("[data-field]")) {
+      const value = found[field.dataset.field];
+      field.textContent = Array.isArray(value) ? value.join(", ") : String(value);
+    }
+    document.getElementById("result-skipped").hidden = found.skipped.length === 0;
+    document.getElementById("result-biggest").hidden = !found.biggest;
+    if (found.biggest) {
+      const link = document.getElementById("biggest-link");
+      link.href = "/product/" + encodeURIComponent(found.biggest.product);
+      link.textContent = found.biggest.name;
+      document.getElementById("biggest-change").textContent = found.biggest.change;
+    }
+    result.hidden = false;
+    result.scrollIntoView({block: "nearest"});
+  }
+
+  async function saveAndRead() {
     save.disabled = true;
-    show(saveStatus, "Checking and saving...");
-    const result = await post(root.dataset.saveUrl, {
+    result.hidden = true;
+    progress.hidden = false;
+    document.getElementById("step-go").classList.remove("done");
+    phase("phase-save", "active");
+    phase("phase-read", "");
+    show(saveStatus, "");
+    const saved = await post(root.dataset.saveUrl, {
       key: key.value,
       model: model.value,
       exports: folders.exports.value,
       company: folders.company.value,
       use_sample: state.mode === "sample",
     });
-    if (result.ok) {
-      key.value = "";
-      show(saveStatus, "Saved. Reading the files, this takes a few seconds...", true);
-      window.location.href = "/";
-    } else {
-      show(saveStatus, result.message, false);
+    if (!saved.ok) {
+      phase("phase-save", "failed");
+      show(saveStatus, saved.message, false);
       save.disabled = false;
+      return;
     }
+    phase("phase-save", "done");
+    root.dataset.saveUrl = "/api/settings/save";
+    key.value = "";
+    phase("phase-read", "active");
+    const found = await post("/api/reload");
+    if (!found.ok) {
+      phase("phase-read", "failed");
+      show(saveStatus, found.message, false);
+      save.disabled = false;
+      return;
+    }
+    phase("phase-read", "done");
+    document.getElementById("step-go").classList.add("done");
+    show(saveStatus, "");
+    fill(found);
+    save.disabled = false;
   }
 
   key.addEventListener("input", () => { state.keyOk = false; refresh(); });
-  model.addEventListener("input", () => { state.keyOk = false; refresh(); });
+  model.addEventListener("input", () => {
+    state.keyOk = false;
+    document.getElementById("model-name").textContent = model.value;
+    refresh();
+  });
   key.addEventListener("keydown", (event) => { if (event.key === "Enter") testKey(); });
   key.addEventListener("paste", () => setTimeout(testKey, 0));
   document.getElementById("test-key").addEventListener("click", testKey);
@@ -115,7 +161,7 @@ function setupPage(root) {
   }
   document.getElementById("use-sample").addEventListener("click", () => choose("sample"));
   document.getElementById("use-own").addEventListener("click", () => choose("own"));
-  save.addEventListener("click", saveAll);
+  save.addEventListener("click", saveAndRead);
   choose(state.mode);
   if (root.dataset.hasKey === "yes") {
     testKey();
@@ -133,7 +179,7 @@ function explainButton(button) {
       return;
     }
     if (result.key_rejected) {
-      window.location.href = "/settings?key=rejected";
+      window.location.href = "/?key=rejected";
       return;
     }
     show(status, result.message, false);
@@ -184,7 +230,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   const setup = document.getElementById("setup");
   if (setup) {
-    setupPage(setup);
+    startPage(setup);
   }
   const ask = document.getElementById("explain");
   if (ask) {

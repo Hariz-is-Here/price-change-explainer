@@ -28,7 +28,7 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-Copy the settings template and fill in your own values. Never share or commit `.env`. A line you leave empty can be set in the app's pop-up instead, but a line you fill in always wins over the pop-up, so don't leave a made-up folder in it.
+Copy the settings template and fill in your own values. Never share or commit `.env`. A line you leave empty can be set on the app's Start page instead, but a line you fill in always wins over the Start page, so don't leave a made-up folder in it.
 
 ```powershell
 Copy-Item .env.example .env
@@ -40,33 +40,35 @@ Start the app. It opens in your browser at http://127.0.0.1:8765 (or another fre
 .\.venv\Scripts\python.exe -m pce
 ```
 
-The first time, the pop-up asks for the key and the two folders. Point it at `..\Capstone1\exports` and `..\Capstone1\company_files`, or press **Use sample data**. Save and start stays off until Test key passes.
+It opens on the Start page, which asks for the key and the two folders. Point it at `..\Capstone1\exports` and `..\Capstone1\company_files`, or press **Use sample data**. Save and start stays off until Test key passes.
 
 ## The pages
 
-- **Products**: every product with last year's and this year's material cost and the change. The column headings sort the list.
+- **Start** (`/`): the home page, and the first-run pop-up the brief asks for. Three steps: the key (with the model under Advanced), the files (sample or own folders, each folder checked as you choose it), then one button that saves and reads the files. It then shows what it found: files read, data rows kept, products compared, the biggest rise. On the first run it is the only page, and every other page sends you back to it. Later it shows what is saved, tests the saved key by itself, and the button reads the files again. The old `/setup` and `/settings` links land here.
+- **Products** (`/products`): every product with last year's and this year's material cost and the change. The column headings sort the list.
 - **A product**: cards with the totals, a bar chart of what each item adds, the AI answer with its quotes, a "Needs a closer look" list (no reason recorded, some reasons missing, unexplained) and the items, largest change first. An item opens to show each supplier's price list rows with file, sheet and row. **Print** prints the answer with its quotes (items you opened print open). **Download Excel** gives the same facts in four sheets: summary, items, reasons and next year.
 - **Files**: every file the app read, the layout it found, the data rows it kept and the other lines (page headings, subtotals, blanks) it set aside. **Read and clean the files again** reads them again, for example after the item manager updates a price list.
 - **Data quality**: everything odd the cleaning found, with where it was found.
-- **Settings**: the same form as the first-run pop-up, with what is in use now at the top. A saved key is tested by itself when the page opens, so changing only the folders needs no extra click.
+
+There is no login. The app only listens on 127.0.0.1, so only the person at this computer can open it.
 
 The pages are plain Jinja templates with a little JavaScript. The bars are SVG drawn on the server, because the security headers allow no inline styles or scripts. A test checks that no template has any.
 
 ## Settings
 
-There is one loader, `src/pce/settings.py`. For each setting it reads the environment variable first, then `settings.json`. The names are the ones in `.env.example`. When you run from source, `python -m pce` first copies `.env` into the environment, so `.env` wins over anything the pop-up saves. The pop-up says so next to a field that comes from `.env`.
+There is one loader, `src/pce/settings.py`. For each setting it reads the environment variable first, then `settings.json`. The names are the ones in `.env.example`. When you run from source, `python -m pce` first copies `.env` into the environment, so `.env` wins over anything the Start page saves. The Start page says so next to a field that comes from `.env`.
 
-The app keeps what it makes in `%APPDATA%\PriceChangeExplainer\`: `settings.json`, the saved answers in `answers\` and the run log in `logs\runs.jsonl`. Set `PCE_DATA_DIR` to use another folder, for example to try the first-run pop-up again without touching your real settings (it stays set until you close that PowerShell window):
+The app keeps what it makes in `%APPDATA%\PriceChangeExplainer\`: `settings.json`, the saved answers in `answers\` and the run log in `logs\runs.jsonl`. Set `PCE_DATA_DIR` to use another folder, for example to try the first run again without touching your real settings (it stays set until you close that PowerShell window):
 
 ```powershell
 $env:PCE_DATA_DIR = "$env:TEMP\pce-try"; .\.venv\Scripts\python.exe -m pce
 ```
 
-Only the app's own page can change settings. Every request must name `127.0.0.1` or `localhost` as its host, and every button press (a POST) must come from `127.0.0.1` with a token the app puts in its pages when it starts. The first-run pop-up saves through `/api/setup/save`, which refuses once setup is complete. After that, the Settings page saves through `/api/settings/save`, which refuses until setup is complete. Both write `settings.json` and nothing else, with the folders as full paths. The key is never sent back to the browser, only its last 4 characters.
+Only the app's own page can change settings. Every request must name `127.0.0.1` or `localhost` as its host, and every button press (a POST) must come from `127.0.0.1` with a token the app puts in its pages when it starts. On the first run the Start page saves through `/api/setup/save`, which refuses once setup is complete. After that it saves through `/api/settings/save`, which refuses until setup is complete. Then it calls `/api/reload`, which reads the files again and returns the counts for the result card. Both write `settings.json` and nothing else, with the folders as full paths. The key is never sent back to the browser, only its last 4 characters.
 
 ## The sample data
 
-`sample_data\` holds products 200001, 200002 and 200004, cut from the legacy files by a script. It has the same layout as the real folders, so the same code reads it. To use it from source, set `USE_SAMPLE_DATA=true` in `.env` or press Use sample data in the pop-up. For the command line, give the folders:
+`sample_data\` holds products 200001, 200002 and 200004, cut from the legacy files by a script. It has the same layout as the real folders, so the same code reads it. To use it from source, set `USE_SAMPLE_DATA=true` in `.env` or press Use sample data on the Start page. For the command line, give the folders:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pce compare --exports sample_data\exports --company sample_data\company_files
@@ -106,9 +108,9 @@ It also writes `out\compare\`: one JSON file per product, plus `products.csv`, `
 
 ## Explain with the AI
 
-Put your OpenAI key in `.env` on the `OPENAI_API_KEY=` line, or save it in the app's pop-up. `python -m pce` reads `.env` from the folder you run it in. Keep the key there and nowhere else.
+Put your OpenAI key in `.env` on the `OPENAI_API_KEY=` line, or save it on the app's Start page. `python -m pce` reads `.env` from the folder you run it in. Keep the key there and nowhere else.
 
-In the app, the product page has an **Explain with AI** button. It does the same as the command below for one product and saves the answer in `%APPDATA%\PriceChangeExplainer\answers\`. A saved answer is only shown while the files still give the same facts. If the key is rejected, the app opens the pop-up again.
+In the app, the product page has an **Explain with AI** button. It does the same as the command below for one product and saves the answer in `%APPDATA%\PriceChangeExplainer\answers\`. A saved answer is only shown while the files still give the same facts. If the key is rejected, the app goes back to the Start page and says so.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pce explain --exports "..\Capstone1\exports" --company "..\Capstone1\company_files" --product 200001
@@ -161,7 +163,7 @@ The evaluation uses the four products in `eval/holdout.txt`, which nobody looked
 
 ## Tests
 
-The tests never call the AI service, so they cost nothing. `tests/conftest.py` removes `OPENAI_API_KEY` and makes any real call or key test fail the test, and the AI tests use a fake model instead. It also clears every setting from the environment and points the data folder at a temporary one, so the tests never read or change your real settings. The tests never read the company's files either. `tests/make_files.py` builds small made-up files in the same layouts. `tests/test_web.py` covers the pages, the pop-up and its guards.
+The tests never call the AI service, so they cost nothing. `tests/conftest.py` removes `OPENAI_API_KEY` and makes any real call or key test fail the test, and the AI tests use a fake model instead. It also clears every setting from the environment and points the data folder at a temporary one, so the tests never read or change your real settings. The tests never read the company's files either. `tests/make_files.py` builds small made-up files in the same layouts. `tests/test_web.py` covers the pages, the Start page and its guards.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
@@ -235,9 +237,9 @@ The workflow runs the tests, checks that the tag matches the version in the code
 | --- | --- |
 | The version number | `src/pce/__init__.py` (the release workflow passes it to the installer; `installer/setup.iss` has a default for local builds) |
 | How the app starts, the port | `src/pce/launcher.py` |
-| The pages, the pop-up's endpoints, the local-only guard and security headers | `src/pce/web/app.py` |
+| The pages, the Start page's endpoints, the local-only guard and security headers | `src/pce/web/app.py` |
 | What the pages show | `src/pce/web/templates/` |
-| How the pages look, the print view, the pop-up's buttons | `src/pce/web/static/style.css` and `app.js` |
+| How the pages look, the print view, the Start page's buttons | `src/pce/web/static/style.css` and `app.js` |
 | The Excel download for a product | `src/pce/excel_report.py` |
 | The installer | `installer/pce.spec` (what goes in the app folder), `installer/setup.iss` (the installer and the uninstall question), `.github/workflows/release.yml` (the release build) |
 | Products kept unseen for evaluation | `eval/holdout.txt` |

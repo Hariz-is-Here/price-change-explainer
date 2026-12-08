@@ -1,4 +1,4 @@
-"""The app's pages, the first-run pop-up and its guards. The AI service and the key test are stand-ins."""
+"""The app's pages, the Start page and its guards. The AI service and the key test are stand-ins."""
 
 import json
 import re
@@ -73,34 +73,51 @@ def test_the_sample_is_used_instead_of_the_folders():
     assert exports == settings.sample_dir() / "exports" and company == settings.sample_dir() / "company_files"
 
 
-def test_first_run_sends_every_page_to_the_pop_up(client):
-    for path in ("/", "/product/200001", "/product/200001/excel", "/files", "/data-quality"):
+def test_first_run_sends_every_page_to_the_start_page(client):
+    for path in ("/products", "/product/200001", "/product/200001/excel", "/files", "/data-quality"):
         response = client.get(path)
-        assert response.status_code == 303 and response.headers["location"] == "/setup"
-    page = client.get("/setup").text
+        assert response.status_code == 303 and response.headers["location"] == "/"
+    page = client.get("/").text
     for text in ("Test key", "Use sample data", "Use my own files", "platform.openai.com/api-keys", "Advanced",
-                 'type="password"', 'data-mode=""', "Save and start"):
+                 'type="password"', 'data-mode=""', "Save and start", "Read and compare"):
         assert text in page
-    assert 'id="save" class="primary" disabled' in page
+    assert 'id="save" class="primary go" disabled' in page
+    assert ">Products</a>" not in page
 
 
-def test_settings_page_shows_what_is_in_use(client, configured):
-    page = client.get("/settings").text
+def test_old_setup_and_settings_links_go_to_the_start_page(client):
+    assert client.get("/setup").headers["location"] == "/"
+    assert client.get("/settings").headers["location"] == "/"
+    assert client.get("/settings?key=rejected").headers["location"] == "/?key=rejected"
+
+
+def test_start_page_shows_what_is_in_use(client, configured):
+    page = client.get("/").text
     assert 'data-mode="own"' in page and "your own files (exports and company_files)" in page
-    assert "****6789" in page and "Save changes" in page and FAKE_KEY not in page
+    assert "****6789" in page and "Save and read the files" in page and FAKE_KEY not in page
+    assert ">Products</a>" in page
     settings.save(settings.read_file() | {"USE_SAMPLE_DATA": "true"})
-    assert 'data-mode="sample"' in client.get("/settings").text
+    assert 'data-mode="sample"' in client.get("/").text
 
 
 def test_pages_have_security_headers(client):
-    headers = client.get("/setup").headers
+    headers = client.get("/").headers
     assert "script-src 'self'" in headers["content-security-policy"]
     assert "frame-ancestors 'none'" in headers["content-security-policy"]
     assert headers["x-frame-options"] == "DENY" and headers["x-content-type-options"] == "nosniff"
 
 
+def test_the_browser_always_checks_for_a_newer_stylesheet(client):
+    for path in ("/static/style.css", "/static/app.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache"
+    page = client.get("/").text
+    for name in ("style.css", "app.js"):
+        address = re.search(rf'"(/static/{re.escape(name)}\?v=[0-9a-f]{{10}})"', page).group(1)
+        assert client.get(address).status_code == 200
+
+
 def test_another_host_name_is_refused():
-    response = TestClient(app, base_url="http://attacker.example").get("/setup")
+    response = TestClient(app, base_url="http://attacker.example").get("/")
     assert response.status_code == 400
 
 
@@ -152,10 +169,9 @@ def test_save_writes_settings_and_never_sends_the_key_back(client, source_folder
     assert saved == {"OPENAI_API_KEY": FAKE_KEY, "LLM_MODEL": "gpt-6-luna",
                      "EXPORTS_DIR": str(exports), "COMPANY_FILES_DIR": str(company)}
 
-    assert client.get("/setup").headers["location"] == "/"
-    page = client.get("/settings").text
+    page = client.get("/").text
     assert "****6789" in page and FAKE_KEY not in page
-    assert "200001" in client.get("/").text
+    assert "200001" in client.get("/products").text
 
 
 def test_save_keeps_the_saved_key_when_the_field_is_left_empty(client, configured, key_passes):
@@ -170,9 +186,9 @@ def test_the_first_run_endpoint_closes_once_setup_is_done(client, configured, ke
     exports, company = configured
     form = {"key": "", "exports": str(exports), "company": str(company)}
     response = client.post("/api/setup/save", json=form, headers=HEADERS)
-    assert response.status_code == 403 and "Settings page" in response.json()["message"]
+    assert response.status_code == 403 and "Start page" in response.json()["message"]
     assert key_passes == []
-    assert 'data-save-url="/api/settings/save"' in client.get("/settings").text
+    assert 'data-save-url="/api/settings/save"' in client.get("/").text
 
 
 def test_settings_cannot_save_before_the_first_run(client, source_folders, key_passes):
@@ -180,7 +196,7 @@ def test_settings_cannot_save_before_the_first_run(client, source_folders, key_p
     form = {"key": FAKE_KEY, "exports": str(exports), "company": str(company)}
     assert client.post("/api/settings/save", json=form, headers=HEADERS).status_code == 403
     assert not settings.settings_file().exists() and key_passes == []
-    assert 'data-save-url="/api/setup/save"' in client.get("/setup").text
+    assert 'data-save-url="/api/setup/save"' in client.get("/").text
 
 
 def test_folders_are_saved_as_full_paths(client, source_folders, key_passes, monkeypatch):
@@ -208,9 +224,22 @@ def test_use_sample_data_needs_no_folders_and_shows_the_sample(client, key_passe
     form = {"key": FAKE_KEY, "use_sample": True}
     assert client.post("/api/setup/save", json=form, headers=HEADERS).json()["ok"]
     assert settings.read_file()["USE_SAMPLE_DATA"] == "true" and settings.is_configured()
-    page = client.get("/").text
+    page = client.get("/products").text
     assert all(product in page for product in settings.SAMPLE_PRODUCTS)
     assert "why did the price of 200001 go up?" in page
+
+
+def test_reading_the_files_says_what_was_found(client, configured):
+    assert client.post("/api/reload", headers=HEADERS).json()["ok"]
+    found = client.post("/api/reload", headers=HEADERS).json()
+    assert found["files"] == found["of"] and found["products"] == 1 and found["skipped"] == []
+    assert found["rows"] > 0 and found["biggest"]["product"] == "200001"
+    assert "Files read at" in client.get("/").text
+
+
+def test_reading_the_files_needs_the_settings_first(client):
+    response = client.post("/api/reload", headers=HEADERS)
+    assert response.status_code == 400 and not response.json()["ok"]
 
 
 def test_product_page_without_an_answer(client, configured):
@@ -234,9 +263,9 @@ def test_products_can_be_sorted_by_change(client, key_passes):
         table = client.get(url).text.split('<table class="products">')[1]
         return sorted(settings.SAMPLE_PRODUCTS, key=lambda product: table.index(f'href="/product/{product}"'))
 
-    assert order("/?sort=change") == ["200002", "200004", "200001"]
-    assert order("/?sort=nonsense") == ["200001", "200002", "200004"]
-    page = client.get("/").text
+    assert order("/products?sort=change") == ["200002", "200004", "200001"]
+    assert order("/products?sort=nonsense") == ["200001", "200002", "200004"]
+    page = client.get("/products").text
     assert "1 note." in page and "1 notes" not in page
 
 
@@ -292,7 +321,7 @@ def test_explain_saves_the_checked_answer_and_shows_it(client, configured, monke
     page = client.get("/product/200001").text
     assert "Resin prices" in page and "Answer by gpt-6-luna" in page and "Ask again" in page
     assert "The AI flagged this remark: contains an instruction" in page
-    assert "Answered" in client.get("/").text
+    assert "Answered" in client.get("/products").text
 
 
 def test_an_answer_is_hidden_once_the_files_change(client, configured, monkeypatch):
@@ -303,7 +332,7 @@ def test_an_answer_is_hidden_once_the_files_change(client, configured, monkeypat
     answer_file.write_text(json.dumps(saved | {"facts_hash": "something else"}), encoding="utf-8")
     page = client.get("/product/200001").text
     assert "The files changed since the last answer" in page and "Resin prices" not in page
-    assert "Files changed, ask again" in client.get("/").text
+    assert "Files changed, ask again" in client.get("/products").text
 
 
 def test_a_rejected_key_sends_the_user_back_to_the_pop_up(client, configured, monkeypatch):
@@ -311,7 +340,7 @@ def test_a_rejected_key_sends_the_user_back_to_the_pop_up(client, configured, mo
     result = client.post("/api/explain/200001", headers=HEADERS).json()
     assert result["key_rejected"] and not result["ok"]
     assert not (settings.data_dir() / "answers" / "200001.json").exists()
-    assert "did not accept the saved key" in client.get("/settings?key=rejected").text
+    assert "did not accept the saved key" in client.get("/?key=rejected").text
 
 
 def test_other_ai_failures_keep_the_page_usable(client, configured, monkeypatch):

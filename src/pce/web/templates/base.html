@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="pce-token" content="{{ token }}">
   <title>{% block title %}Price change explainer{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="{{ static_url('style.css') }}">
+  <script src="{{ static_url('app.js') }}" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to the content</a>
   <header class="top">
     <a class="brand" href="/">
-      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+      <svg class="logo" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
         <rect x="3" y="12" width="4" height="9" rx="1"></rect>
         <rect x="10" y="7" width="4" height="14" rx="1"></rect>
         <rect x="17" y="3" width="4" height="18" rx="1"></rect>
@@ -21,14 +21,14 @@
     </a>
     <nav aria-label="Main">
       {% block nav %}
-      {% for key, href, label in [("products", "/", "Products"), ("files", "/files", "Files"),
-                                  ("quality", "/data-quality", "Data quality"), ("settings", "/settings", "Settings")] %}
+      {% for key, href, label in [("start", "/", "Start"), ("products", "/products", "Products"),
+                                  ("files", "/files", "Files"), ("quality", "/data-quality", "Data quality")] %}
       <a href="{{ href }}"{% if active == key %} class="current" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
       {% endblock %}
     </nav>
   </header>
-  <main id="main">
+  <main id="main" class="{% block main_class %}page{% endblock %}">
     {% block main %}{% endblock %}
   </main>
   <footer>Version {{ version }}. Runs on this computer only and only reads your files.</footer>

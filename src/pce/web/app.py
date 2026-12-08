@@ -1,5 +1,6 @@
-"""The web app: the first-run pop-up, the product list, one page per product (with a print view and an
-Excel download), the files page that shows how the files were cleaned, and the data quality page.
+"""The web app: the Start page (key, model and folders, then read the files), the product list, one page
+per product (with a print view and an Excel download), the files page that shows how the files were
+cleaned, and the data quality page.
 
 It only runs on this computer (launcher.py listens on 127.0.0.1), and it has three locks on the door:
 - Every request must name 127.0.0.1 or localhost as its host. A web page on another site can't
@@ -9,7 +10,8 @@ It only runs on this computer (launcher.py listens on 127.0.0.1), and it has thr
 - The security headers stop the pages being framed and allow scripts and styles from the app only.
 
 The pages are Jinja2 templates with autoescape on, so supplier remarks always show as text, never as HTML.
-The first-run save endpoint closes once setup is complete, and after that only the Settings page can save.
+The first-run save endpoint closes once setup is complete, and after that the Start page saves through
+the settings endpoint.
 Both can only write settings.json. The key is never sent back to the browser.
 """
 
@@ -67,6 +69,15 @@ app = FastAPI(title="Price change explainer", version=__version__, docs_url=None
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
+
+
+def static_url(name: str) -> str:
+    """The address of a file in static/, with a fingerprint of its content. When the file changes, so
+    does the address, so a browser can never show a new page with an old stylesheet from its cache."""
+    digest = hashlib.sha256((HERE / "static" / name).read_bytes()).hexdigest()[:10]
+    return f"/static/{name}?v={digest}"
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters["signed"] = signed
 templates.env.filters["day"] = lambda day: f"{day:%d.%m.%Y}" if day else ""
@@ -74,13 +85,17 @@ templates.env.filters["rate"] = lambda share: f"{share:.0%}" if share is not Non
 templates.env.filters["count"] = count_of
 templates.env.filters["look"] = lambda status: STATUS_LOOK.get(status, "plain")
 templates.env.globals.update(token=TOKEN, version=__version__, PARTS=PARTS, ALWAYS_SHOWN=ALWAYS_SHOWN,
-                             STATUS_ORDER=STATUS_ORDER)
+                             STATUS_ORDER=STATUS_ORDER, static_url=static_url)
 
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    """The security headers on every response. The stylesheet and script are also marked no-cache, so
+    the browser checks for a newer copy each time instead of showing a new page with an old stylesheet."""
     response = await call_next(request)
     response.headers.update(SECURITY_HEADERS)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
@@ -186,10 +201,10 @@ def bar_geometry(values: list[Decimal]) -> tuple[float, list[tuple[float, float]
     return zero, bars
 
 
-@app.get("/")
+@app.get("/products")
 def products(request: Request, sort: str = "product"):
     if not settings.is_configured():
-        return RedirectResponse("/setup", status_code=303)
+        return RedirectResponse("/", status_code=303)
     loaded = workspace.current()
     exports, company = loaded.folders
     sort = sort if sort in SORTS else "product"
@@ -208,7 +223,7 @@ def products(request: Request, sort: str = "product"):
 @app.get("/product/{product}")
 def product_page(request: Request, product: str):
     if not settings.is_configured():
-        return RedirectResponse("/setup", status_code=303)
+        return RedirectResponse("/", status_code=303)
     c = workspace.current().comparisons.get(product)
     if c is None:
         return not_found(request, f"There is no product {product} in the files.")
@@ -278,7 +293,7 @@ def product_view(c: ProductComparison, saved: dict | None) -> dict:
 @app.get("/product/{product}/excel")
 def product_excel(product: str):
     if not settings.is_configured():
-        return RedirectResponse("/setup", status_code=303)
+        return RedirectResponse("/", status_code=303)
     c = workspace.current().comparisons.get(product)
     if c is None:
         return JSONResponse({"message": f"There is no product {product} in the files."}, 404)
@@ -294,7 +309,7 @@ def files_page(request: Request):
     """How the files were read and cleaned: every file, the layout found, the data rows kept and the
     other lines (headings, subtotals, blanks) that were set aside or only used as checks."""
     if not settings.is_configured():
-        return RedirectResponse("/setup", status_code=303)
+        return RedirectResponse("/", status_code=303)
     loaded = workspace.current()
     data = loaded.data
     groups = {"SAP exports": [], "Old product BOMs": [], "Price lists": [], "Other files": []}
@@ -316,39 +331,39 @@ def files_page(request: Request):
 @app.get("/data-quality")
 def data_quality(request: Request):
     if not settings.is_configured():
-        return RedirectResponse("/setup", status_code=303)
+        return RedirectResponse("/", status_code=303)
     data = workspace.current().data
     return page(request, "data_quality.html", active="quality", data=data,
                 counts=Counter(i.severity for i in data.issues))
 
 
-@app.get("/setup")
-def setup(request: Request):
-    if settings.is_configured():
-        return RedirectResponse("/", status_code=303)
-    return setup_page(request, first_run=True)
-
-
-@app.get("/settings")
-def settings_screen(request: Request, key: str = ""):
-    return setup_page(request, first_run=not settings.is_configured(), key_rejected=key == "rejected")
-
-
-def setup_page(request: Request, first_run: bool, key_rejected: bool = False):
-    """The pop-up and the Settings page. The data choice starts on what is saved: the sample, the user's
-    own folders, or nothing yet, so a new user picks one of the two."""
+@app.get("/")
+def start(request: Request, key: str = ""):
+    """The Start page is the home page and also the settings: the key, the model and the two folders,
+    then one button that saves and reads the files. On the first run it is the only page there is.
+    The data choice starts on what is saved: the sample, the user's own folders, or nothing yet."""
+    first_run = not settings.is_configured()
     exports, company = settings.get("EXPORTS_DIR") or "", settings.get("COMPANY_FILES_DIR") or ""
     mode = "sample" if settings.uses_sample() else "own" if exports or company else ""
     data_label = {"sample": "built-in sample (products " + ", ".join(settings.SAMPLE_PRODUCTS) + ")",
                   "own": f"your own files ({Path(exports).name or '?'} and {Path(company).name or '?'})",
                   "": "not chosen yet"}[mode]
-    return page(request, "setup.html", active="settings", first_run=first_run, key_rejected=key_rejected,
+    last = workspace.loaded
+    return page(request, "start.html", active="start", first_run=first_run, key_rejected=key == "rejected",
                 masked_key=settings.mask(settings.get("OPENAI_API_KEY")),
                 model=settings.get("LLM_MODEL") or llm.DEFAULT_MODEL,
                 models=[llm.DEFAULT_MODEL, llm.COMPARISON_MODEL],
                 exports=exports, company=company, mode=mode, data_label=data_label,
                 from_env={name: settings.from_environment(name) for name in settings.NAMES},
-                settings_file=settings.settings_file())
+                settings_file=settings.settings_file(),
+                last=last if not first_run and last and last.folders == settings.folders() else None)
+
+
+@app.get("/setup")
+@app.get("/settings")
+def old_settings_links(key: str = ""):
+    """The pop-up and the Settings page used to live here. Both are the Start page now."""
+    return RedirectResponse("/?key=rejected" if key == "rejected" else "/", status_code=303)
 
 
 class KeyTest(BaseModel):
@@ -419,13 +434,13 @@ def choose_folder(start: str, kind: str) -> str:
 def save_first_run(form: SettingsForm):
     """The first-run pop-up. It closes once setup is complete; after that, changes go through Settings."""
     if settings.is_configured():
-        return JSONResponse({"ok": False, "message": "Setup is already done. Use the Settings page."}, 403)
+        return JSONResponse({"ok": False, "message": "Setup is already done. Save from the Start page."}, 403)
     return write_settings(form)
 
 
 @app.post("/api/settings/save", dependencies=[Depends(local_post)])
 def save_from_settings(form: SettingsForm):
-    """The Settings page, once setup is complete. Before that, only the first-run pop-up can save."""
+    """The Start page, once setup is complete. Before that, only the first-run save works."""
     if not settings.is_configured():
         return JSONResponse({"ok": False, "message": "Finish the first-run setup first."}, 403)
     return write_settings(form)
@@ -456,10 +471,29 @@ def full_path(folder: str) -> str:
 
 
 @app.post("/api/reload", dependencies=[Depends(local_post)])
-def reload_files() -> dict:
-    if settings.is_configured():
-        workspace.current(reload=True)
-    return {"ok": True}
+def reload_files():
+    """Reads and cleans the files again and says what it found, for the Start page's result card."""
+    if not settings.is_configured():
+        return JSONResponse({"ok": False, "message": "Finish the settings first."}, 400)
+    return {"ok": True} | read_summary(workspace.current(reload=True))
+
+
+def read_summary(loaded: Loaded) -> dict:
+    data = loaded.data
+    counts = Counter(i.severity for i in data.issues)
+    biggest = max(loaded.comparisons.values(), key=lambda c: c.change_pct or 0, default=None)
+    return {
+        "files": sum(f.status == "read" for f in data.files),
+        "of": len(data.files),
+        "rows": sum(n for f in data.files for line, n in f.line_counts.items() if line in DATA_LINES),
+        "products": len(loaded.comparisons),
+        "seconds": loaded.seconds,
+        "quality": f"{count_of(counts['error'], 'error', 'errors')}, "
+                   f"{count_of(counts['warning'], 'warning', 'warnings')}",
+        "skipped": loaded.skipped,
+        "biggest": {"product": biggest.product, "name": f"{biggest.product} {biggest.description}",
+                    "change": signed(biggest.change_pct, "%")} if biggest else None,
+    }
 
 
 @app.post("/api/explain/{product}", dependencies=[Depends(local_post)])
